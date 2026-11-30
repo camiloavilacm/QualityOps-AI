@@ -98,6 +98,39 @@ test.describe('Dashboard multi-view showcase flows', () => {
     await expect(page.getByRole('heading', { name: 'Investigator Evaluation Comparison' })).toBeVisible()
   })
 
+  test('local dev HTML fallback shows snapshot setup and keeps recorded views available', async ({ page }) => {
+    await page.route('**/github-status.json', async snapshotRoute => await snapshotRoute.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><html><body>Vite app fallback</body></html>',
+    }))
+    await page.goto('/')
+    const alert = page.getByRole('alert')
+    await expect(alert).toContainText('No GitHub status snapshot is available in this build')
+    await expect(alert).toContainText('documented snapshot command')
+    await expect(page.getByRole('link', { name: 'Generate a fresh snapshot ↗' }))
+      .toHaveAttribute('href', 'https://github.com/camiloavilacm/QualityOps-AI/actions/workflows/pages.yml')
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Campaigns' }).click()
+    await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible()
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Evaluation' }).click()
+    await expect(page.getByRole('heading', { name: 'Investigator Evaluation Comparison' })).toBeVisible()
+  })
+
+  test('missing status JSON 404 shows snapshot setup and keeps recorded views available', async ({ page }) => {
+    await page.route('**/github-status.json', async snapshotRoute => await snapshotRoute.fulfill({
+      status: 404,
+      json: { message: 'Not found' },
+    }))
+    await page.goto('/')
+    const alert = page.getByRole('alert')
+    await expect(alert).toContainText('No GitHub status snapshot is available in this build')
+    await expect(page.getByRole('link', { name: 'Generate a fresh snapshot ↗' })).toBeVisible()
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Campaigns' }).click()
+    await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible()
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Evaluation' }).click()
+    await expect(page.getByRole('heading', { name: 'Investigator Evaluation Comparison' })).toBeVisible()
+  })
+
   test('passing campaign displays ELIGIBLE with complete evidence and absent investigation', async ({ page }) => {
     await page.goto('/?view=campaigns')
     await page.getByRole('link', { name: /fixture-pass/i }).click()

@@ -76,13 +76,16 @@ export async function fetchGitHubStatusSnapshot(): Promise<StatusSnapshot> {
   } catch {
     throw new GitHubStatusError('The published GitHub status snapshot could not be reached. Campaign and evaluation data remain available.')
   }
-  if (response.status === 404) {
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
+  const body = await response.text().catch(() => '')
+  if (response.status === 404 || contentType.includes('text/html')) {
     throw new GitHubStatusError('No GitHub status snapshot is available in this build. Generate one with the documented snapshot command or run the Pages workflow.')
   }
   if (!response.ok) {
     throw new GitHubStatusError(`GitHub status snapshot request failed (${response.status}). Campaign and evaluation data remain available.`)
   }
-  const value: unknown = await response.json().catch(() => null)
+  let value: unknown = null
+  try { value = JSON.parse(body) } catch { /* Invalid snapshot is reported below. */ }
   if (!isSnapshot(value)) {
     throw new GitHubStatusError('The GitHub status snapshot is invalid. Campaign and evaluation data remain available.')
   }
