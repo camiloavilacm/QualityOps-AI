@@ -4,7 +4,7 @@
   "assertionReview": "Reviewed actual source counts; deletion detection only, not semantic equivalence.",
   "helperFiles": [],
   "protectedSources": {
-    "tests/fixtures/dashboard.ts": "e4e953c261c6597c0085b9dd5bb9506cf056b3c00bc9b1a452132ece4d30d99e",
+    "tests/fixtures/dashboard.ts": "72744e2a9483b7b0f46de6f1fee1a846325ab700851e7dca744d82076e67e3b5",
     "tests/meta/guard-verification.spec.ts": "545ab7554758adc4be0b41381414dbe696db825fcf29f33503f6c82abc42a5c9",
     "tests/meta/webmcp-lifecycle.spec.ts": "8a95573ee9835de6c5e35e326169d382ad712ec7787cc9a519e22a9dd231f048",
     "tests/webmcp.spec.ts": "8f30ccb4b5d77bf650b85caf5bb8541a9800b1779468b10a7afeb6eaa21fe48b"
@@ -35,7 +35,7 @@
           "file": "tests/dashboard-flows.spec.ts",
           "titlePath": [
             "Dashboard multi-view showcase flows",
-            "overview loads public PR checks and refreshes status manually"
+            "overview loads public PR snapshot and reloads it manually"
           ],
           "minExpects": 6
         },
@@ -45,7 +45,7 @@
           "file": "tests/dashboard-flows.spec.ts",
           "titlePath": [
             "Dashboard multi-view showcase flows",
-            "GitHub rate limit leaves recorded campaign and evaluation views available"
+            "published status snapshot avoids GitHub API rate limits and recorded views remain available"
           ],
           "minExpects": 3
         },

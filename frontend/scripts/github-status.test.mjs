@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
 const source = await readFile(new URL('../src/github-status.ts', import.meta.url), 'utf8')
@@ -123,4 +125,33 @@ test('treats expired and malformed report artifacts as unavailable metrics', asy
 test('surfaces GitHub rate limiting without hiding the distinction from a missing report', async () => {
   globalThis.fetch = async () => response({ message: 'rate limit' }, 403, { 'x-ratelimit-remaining': '0' })
   await assert.rejects(client.fetchGitHubStatus(), /rate limit reached/i)
+})
+
+test('uses an optional read-only token for snapshot generation while keeping the default unauthenticated', async () => {
+  const calls = []
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options })
+    return response([])
+  }
+  const snapshot = await client.fetchGitHubStatus('snapshot-test-token')
+  assert.equal(calls.length, 2)
+  assert.ok(calls.every(call => call.options.headers.Authorization === 'Bearer snapshot-test-token'))
+  assert.ok(calls.every(call => call.options.credentials === 'omit'))
+  assert.ok(!JSON.stringify(snapshot).includes('snapshot-test-token'))
+})
+
+test('does not label an unrelated forbidden response as a rate limit', async () => {
+  globalThis.fetch = async () => response({ message: 'resource access denied' }, 403, { 'x-ratelimit-remaining': '12' })
+  await assert.rejects(client.fetchGitHubStatus(), /request failed \(403\)/i)
+})
+
+test('snapshot generator stops without a token before making requests', () => {
+  const script = fileURLToPath(new URL('./generate-github-status.mjs', import.meta.url))
+  const result = spawnSync(process.execPath, [script], {
+    encoding: 'utf8',
+    env: { ...process.env, GITHUB_TOKEN: '' },
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /GITHUB_TOKEN is required/i)
+  assert.doesNotMatch(result.stdout + result.stderr, /snapshot-test-token/)
 })

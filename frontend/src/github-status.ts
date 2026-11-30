@@ -37,11 +37,14 @@ export class GitHubStatusError extends Error {
   constructor(message: string) { super(message); this.name = 'GitHubStatusError' }
 }
 
-async function api<T>(path: string): Promise<T> {
+async function api<T>(path: string, token?: string): Promise<T> {
   let response: Response
   try {
     response = await fetch(`${API_ROOT}${path}`, {
-      headers: { Accept: 'application/vnd.github+json' },
+      headers: {
+        Accept: 'application/vnd.github+json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       credentials: 'omit',
       cache: 'no-store',
     })
@@ -49,7 +52,9 @@ async function api<T>(path: string): Promise<T> {
     throw new GitHubStatusError('GitHub status could not be reached. Recorded campaign and evaluation data is still available.')
   }
   if (!response.ok) {
-    const limited = response.status === 429 || response.status === 403
+    const message = await response.clone().json().catch(() => ({})) as { message?: unknown }
+    const limited = response.status === 429 || response.headers.get('x-ratelimit-remaining') === '0' ||
+      /rate limit/i.test(String(message.message ?? ''))
     throw new GitHubStatusError(limited
       ? 'GitHub rate limit reached. Try refreshing later. Recorded campaign and evaluation data is still available.'
       : `GitHub status request failed (${response.status}). Recorded campaign and evaluation data is still available.`)
@@ -57,10 +62,10 @@ async function api<T>(path: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
-async function allOpenPulls(): Promise<any[]> {
+async function allOpenPulls(token?: string): Promise<any[]> {
   const results: any[] = []
   for (let page = 1; ; page += 1) {
-    const batch = await api<any[]>(`/pulls?state=open&per_page=100&page=${page}`)
+    const batch = await api<any[]>(`/pulls?state=open&per_page=100&page=${page}`, token)
     results.push(...batch)
     if (batch.length < 100) return results
   }
@@ -135,11 +140,11 @@ async function readSummaryZip(response: Response, runId: number, sha: string): P
   return null
 }
 
-async function getPullStatus(pull: Pull): Promise<PullRequestStatus> {
+async function getPullStatus(pull: Pull, token?: string): Promise<PullRequestStatus> {
   const sha = pull.head.sha
   const [checkData, runData] = await Promise.all([
-    api<{ check_runs: any[] }>(`/commits/${encodeURIComponent(sha)}/check-runs?per_page=100`),
-    api<{ workflow_runs: any[] }>(`/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=100`),
+    api<{ check_runs: any[] }>(`/commits/${encodeURIComponent(sha)}/check-runs?per_page=100`, token),
+    api<{ workflow_runs: any[] }>(`/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=100`, token),
   ])
   const checks = (Array.isArray(checkData.check_runs) ? checkData.check_runs : []).map((check) => ({
     name: String(check.name ?? 'Unnamed check').slice(0, 120),
@@ -156,13 +161,13 @@ async function getPullStatus(pull: Pull): Promise<PullRequestStatus> {
   for (const run of runs) {
     runUrl = safeGitHubUrl(run.html_url)
     try {
-      const artifactData = await api<{ artifacts: any[] }>(`/actions/runs/${encodeURIComponent(String(run.id))}/artifacts?per_page=100`)
+      const artifactData = await api<{ artifacts: any[] }>(`/actions/runs/${encodeURIComponent(String(run.id))}/artifacts?per_page=100`, token)
       const artifact = Array.isArray(artifactData.artifacts) ? artifactData.artifacts.find((item) => item.name === SUMMARY_ARTIFACT) : null
       if (!artifact || artifact.expired) continue
       const response = await fetch(`${API_ROOT}/actions/artifacts/${encodeURIComponent(String(artifact.id))}/zip`, {
-        headers: { Accept: 'application/vnd.github+json' }, credentials: 'omit', cache: 'no-store',
+        headers: { Accept: 'application/vnd.github+json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, credentials: 'omit', cache: 'no-store',
       })
-      if (response.status === 429 || response.status === 403) {
+      if (response.status === 429 || response.headers.get('x-ratelimit-remaining') === '0') {
         throw new GitHubStatusError('GitHub rate limit reached. Try refreshing later. Recorded campaign and evaluation data is still available.')
       }
       if (!response.ok) continue
@@ -201,12 +206,12 @@ async function mapBounded<T, R>(items: T[], limit: number, fn: (item: T) => Prom
   return result
 }
 
-export async function fetchGitHubStatus(): Promise<StatusSnapshot> {
+export async function fetchGitHubStatus(token?: string): Promise<StatusSnapshot> {
   const [open, closed] = await Promise.all([
-    allOpenPulls(),
-    api<Pull[]>('/pulls?state=closed&sort=updated&direction=desc&per_page=10'),
+    allOpenPulls(token),
+    api<Pull[]>('/pulls?state=closed&sort=updated&direction=desc&per_page=10', token),
   ])
   const pulls = [...open, ...(Array.isArray(closed) ? closed.slice(0, 10) : [])] as Pull[]
-  const prs = await mapBounded(pulls, MAX_CONCURRENT, getPullStatus)
+  const prs = await mapBounded(pulls, MAX_CONCURRENT, (pull) => getPullStatus(pull, token))
   return { prs, fetchedAt: new Date().toISOString() }
 }

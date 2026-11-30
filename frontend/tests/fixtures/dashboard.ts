@@ -14,7 +14,6 @@ export const test = base.extend<{ guardErrors: void }>({
     const webError = () => add('UNCAUGHT_JS_ERROR')
     const consoleError = (message: { type(): string; location(): { url: string } }) => {
       if (message.type() !== 'error') return
-      if (message.location().url.startsWith('https://api.github.com/')) return
       add('CONSOLE_ERROR')
     }
     const request = (item: Request) => { if (item.isNavigationRequest()) starts.set(item, ++sequence) }
@@ -25,12 +24,15 @@ export const test = base.extend<{ guardErrors: void }>({
       }
     }
     const failed = (item: Request) => {
-      if (item.url().startsWith('https://api.github.com/')) return
       const failure = item.failure()?.errorText
       if (item.isNavigationRequest() && failure === 'net::ERR_ABORTED') {
         aborted.push({ frame: item.frame(), start: starts.get(item) ?? Number.MAX_SAFE_INTEGER, url: item.url() })
       } else add('REQUEST_FAILED')
     }
+    await context.route('https://api.github.com/**', async route => {
+      add('UNEXPECTED_GITHUB_API_REQUEST')
+      await route.abort()
+    })
     context.on('weberror', webError)
     context.on('console', consoleError)
     context.on('request', request)

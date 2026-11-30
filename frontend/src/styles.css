@@ -46,6 +46,8 @@ h3 { font-size: 0.98rem; }
 .refresh-button { border: 1px solid #789486; border-radius: 0.4rem; background: #f5faf4; color: #173e33; font: inherit; font-weight: 650; padding: 0.55rem 0.8rem; cursor: pointer; }
 .refresh-button:hover:not(:disabled) { background: #e5f1e7; }
 .refresh-button:disabled { cursor: progress; opacity: 0.65; }
+.status-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.75rem; }
+.status-actions a { font-size: 0.85rem; }
 .status-meta { margin-top: 0.75rem; color: var(--muted); font-size: 0.85rem; }
 .status-error { margin-top: 0.7rem; border-left: 3px solid #ac4038; padding: 0.5rem 0.75rem; background: #fff2ef; color: #8e2c27; }
 .muted { color: var(--muted); font-size: 0.86rem; }

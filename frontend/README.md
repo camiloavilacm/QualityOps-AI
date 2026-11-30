@@ -13,7 +13,16 @@ npm run dev -- --port 4173
 
 Open `http://127.0.0.1:4173/` for the project overview, with links to recorded campaigns and the evaluation comparison (`/?view=evaluation`). Campaigns are available at `/?view=campaigns`.
 
-The overview's **Refresh status** button reads public GitHub pull requests and checks on demand. CI publishes the `qualityops-ci-summary` artifact with sanitized run metadata, job results, and aggregate Python `unittest`, Node `node:test`, and Playwright test case counts. Counts include cases reported by those runners. One-off validation checks remain represented by job status. The summary excludes test names, logs, and fixture contents.
+The overview loads PRs, checks, and CI test counts from the static `public/github-status.json` snapshot. Browsing the dashboard does not call GitHub's API, so visitors do not consume the anonymous REST quota. The manually triggered Pages workflow generates a new snapshot with a read-only `GITHUB_TOKEN` whenever it deploys. CI publishes the `qualityops-ci-summary` artifact with sanitized run metadata, job results, and aggregate Python `unittest`, Node `node:test`, and Playwright test case counts. Counts include cases reported by those runners. One-off validation checks remain represented by job status. The summary excludes test names, logs, and fixture contents.
+
+For local PR status, set `GITHUB_TOKEN` to a read-only token with Actions, Checks, and Pull requests read access, then run:
+
+```sh
+GITHUB_TOKEN="$(gh auth token)" npm run status:snapshot
+npm run dev -- --port 4173
+```
+
+The token is used only by the Node generator and is not bundled into browser assets. Use **Generate a fresh snapshot** in the dashboard to open the manual Pages workflow; updating the public snapshot requires a maintainer to run that workflow.
 
 ## Verify Exports & Run E2E Tests
 

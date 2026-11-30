@@ -4,7 +4,8 @@ import liveEval from './live-evaluation.json'
 import showcase from './showcase-export.json'
 import './styles.css'
 import { initializeDashboardTools } from './webmcp'
-import { fetchGitHubStatus, GitHubStatusError, type PullRequestStatus, type StatusSnapshot } from './github-status'
+import { fetchGitHubStatusSnapshot, GitHubStatusError } from './github-status-snapshot'
+import type { PullRequestStatus, StatusSnapshot } from './github-status'
 
 type GateReason = {
   code: string
@@ -140,7 +141,7 @@ function ProjectOverview() {
     setLoading(true)
     setError(null)
     try {
-      setSnapshot(await fetchGitHubStatus())
+      setSnapshot(await fetchGitHubStatusSnapshot())
     } catch (caught) {
       setError(caught instanceof GitHubStatusError ? caught.message : 'GitHub status is unavailable. Recorded campaign and evaluation data is still available.')
     } finally {
@@ -168,14 +169,17 @@ function ProjectOverview() {
         <div className="panel-header">
           <div>
             <h2 id="pull-requests-heading">Pull requests and CI</h2>
-            <p className="lede-sm">All open pull requests and the 10 most recently updated closed pull requests.</p>
+            <p className="lede-sm">A published snapshot of open pull requests and the 10 most recently updated closed pull requests. Browsing does not call GitHub's API.</p>
           </div>
-          <button className="refresh-button" type="button" onClick={() => void refresh()} disabled={loading}>
-            {loading ? 'Refreshing…' : 'Refresh status'}
-          </button>
+          <div className="status-actions">
+            <a href="https://github.com/camiloavilacm/QualityOps-AI/actions/workflows/pages.yml">Generate a fresh snapshot ↗</a>
+            <button className="refresh-button" type="button" onClick={() => void refresh()} disabled={loading}>
+              {loading ? 'Loading…' : 'Reload snapshot'}
+            </button>
+          </div>
         </div>
         <p className="status-meta" aria-live="polite">
-          {loading && !snapshot ? 'Loading public GitHub status…' : snapshot ? `Last fetched ${formatTimestamp(snapshot.fetchedAt)}` : 'Status has not been fetched.'}
+          {loading && !snapshot ? 'Loading published status snapshot…' : snapshot ? `Snapshot generated ${formatTimestamp(snapshot.fetchedAt)}` : 'No snapshot loaded.'}
         </p>
         {error && <p className="status-error" role="alert">{error}</p>}
         {snapshot && <PullRequestTable prs={snapshot.prs} />}

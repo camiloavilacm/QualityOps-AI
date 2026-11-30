@@ -1,15 +1,24 @@
 import { expect, test } from './fixtures/dashboard'
 
 test.describe('Dashboard multi-view showcase flows', () => {
-  test('overview loads public PR checks and refreshes status manually', async ({ page }) => {
-    const sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/pulls?state=open**', async openRoute => await openRoute.fulfill({ json: [{ number: 41, title: 'Dashboard status', state: 'open', updated_at: '2026-11-30T12:00:00Z', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/pull/41', head: { sha } }] }))
-    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/pulls?state=closed**', async closedRoute => await closedRoute.fulfill({ json: [] }))
-    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/check-runs**', async checksRoute => await checksRoute.fulfill({ json: { check_runs: [
-      { name: 'required-pass', status: 'completed', conclusion: 'success', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/41' },
-      { name: 'required-pending', status: 'in_progress', conclusion: null, html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/42' },
-    ] } }))
-    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/actions/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa**', async runsRoute => await runsRoute.fulfill({ json: { workflow_runs: [] } }))
+  test('overview loads public PR snapshot and reloads it manually', async ({ page }) => {
+    await page.route('**/github-status.json', async snapshotRoute => await snapshotRoute.fulfill({ json: {
+      fetchedAt: '2026-11-30T12:00:00Z', prs: [{
+        number: 41,
+        title: 'Dashboard status',
+        state: 'open',
+        updated_at: '2026-11-30T12:00:00Z',
+        html_url: 'https://github.com/camiloavilacm/QualityOps-AI/pull/41',
+        head_sha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        checks: [
+          { name: 'required-pass', status: 'completed', conclusion: 'success', details_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/41' },
+          { name: 'required-pending', status: 'in_progress', conclusion: null, details_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/42' },
+        ],
+        metrics: null,
+        metricsUnavailable: true,
+        runUrl: null,
+      }],
+    } }))
 
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Project overview' })).toBeVisible()
@@ -17,23 +26,41 @@ test.describe('Dashboard multi-view showcase flows', () => {
     await expect(row).toContainText('required-pass')
     await expect(row).toContainText('required-pending')
     await expect(row).toContainText('Metrics unavailable')
-    await expect(page.getByText(/Last fetched/)).toBeVisible()
-    await page.getByRole('button', { name: 'Refresh status' }).click()
+    await expect(page.getByText(/Snapshot generated/)).toBeVisible()
+    await page.getByRole('button', { name: 'Reload snapshot' }).click()
     await expect(row).toContainText('required-pass')
   })
 
   test('overview renders commit-matched summary metrics and pass, fail, and pending checks', async ({ page }) => {
     const sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/pulls?state=open**', async openRoute => await openRoute.fulfill({ json: [{ number: 42, title: 'Report-backed run', state: 'open', updated_at: '2026-11-30T12:00:00Z', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/pull/42', head: { sha } }] }))
-    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/pulls?state=closed**', async closedRoute => await closedRoute.fulfill({ json: [] }))
-    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/check-runs**', async checksRoute => await checksRoute.fulfill({ json: { check_runs: [
-      { name: 'passing-check', status: 'completed', conclusion: 'success', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001' },
-      { name: 'failing-check', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001' },
-      { name: 'pending-check', status: 'in_progress', conclusion: null, html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001' },
-    ] } }))
-    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/actions/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa**', async runsRoute => await runsRoute.fulfill({ json: { workflow_runs: [{ id: 9001, head_sha: sha, created_at: '2026-11-30T11:00:00Z', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001' }] } }))
-    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/actions/runs/9001/artifacts**', async artifactsRoute => await artifactsRoute.fulfill({ json: { artifacts: [{ id: 500, name: 'qualityops-ci-summary', expired: false }] } }))
-    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/actions/artifacts/500/zip', async zipRoute => await zipRoute.fulfill({ path: 'scripts/fixtures/github-summary.zip', contentType: 'application/zip' }))
+    await page.route('**/github-status.json', async snapshotRoute => await snapshotRoute.fulfill({ json: {
+      fetchedAt: '2026-11-30T12:00:00Z',
+      prs: [{
+        number: 42,
+        title: 'Report-backed run',
+        state: 'open',
+        updated_at: '2026-11-30T12:00:00Z',
+        html_url: 'https://github.com/camiloavilacm/QualityOps-AI/pull/42',
+        head_sha: sha,
+        checks: [
+          { name: 'passing-check', status: 'completed', conclusion: 'success', details_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001' },
+          { name: 'failing-check', status: 'completed', conclusion: 'failure', details_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001' },
+          { name: 'pending-check', status: 'in_progress', conclusion: null, details_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001' },
+        ],
+        metrics: {
+        run_id: 9001,
+        commit_sha: sha,
+        run_started_at: '2026-11-30T11:00:00Z',
+        completed_at: '2026-11-30T11:04:00Z',
+        duration_seconds: 240,
+        conclusion: 'failure',
+        required_jobs: { 'python-contracts-and-eval': 'success', 'frontend-e2e': 'failure', 'frontend-webmcp': 'success' },
+        test_counts: { passed: 8, failed: 1, skipped: 0, total: 9 },
+      },
+      metricsUnavailable: false,
+      runUrl: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001',
+      }],
+    } }))
 
     await page.goto('/')
     const row = page.getByRole('row').filter({ hasText: 'Report-backed run' })
@@ -46,14 +73,25 @@ test.describe('Dashboard multi-view showcase flows', () => {
     await expect(row.getByRole('link', { name: 'View workflow run ↗' })).toHaveAttribute('href', 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001')
   })
 
-  test('GitHub rate limit leaves recorded campaign and evaluation views available', async ({ page }) => {
-    await page.route('https://api.github.com/**', async limitedRoute => await limitedRoute.fulfill({
-      status: 403,
-      headers: { 'x-ratelimit-remaining': '0' },
-      json: { message: 'rate limit' },
-    }))
+  test('published status snapshot avoids GitHub API rate limits and recorded views remain available', async ({ page }) => {
+    await page.route('**/github-status.json', async snapshotRoute => await snapshotRoute.fulfill({ json: {
+      fetchedAt: '2026-11-30T12:00:00Z',
+      prs: [{
+        number: 41,
+        title: 'Dashboard status',
+        state: 'open',
+        updated_at: '2026-11-30T12:00:00Z',
+        html_url: 'https://github.com/camiloavilacm/QualityOps-AI/pull/41',
+        head_sha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        checks: [],
+        metrics: null,
+        metricsUnavailable: true,
+        runUrl: null,
+      }],
+    } }))
     await page.goto('/')
-    await expect(page.getByRole('alert')).toContainText('rate limit reached')
+    await expect(page.getByRole('row').filter({ hasText: 'Dashboard status' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Generate a fresh snapshot ↗' })).toHaveAttribute('href', 'https://github.com/camiloavilacm/QualityOps-AI/actions/workflows/pages.yml')
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Campaigns' }).click()
     await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible()
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Evaluation' }).click()
