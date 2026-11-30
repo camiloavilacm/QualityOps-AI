@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -15,7 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_healer_scope import check_scope, revision
 from pr_verification import (Blocked, bounded_command, cleanup_container, collect_publication,
                              allowed_evidence, docker_arguments, evidence_files, export_files, read_json,
-                             reap_command_group, require_preparation_space, validate_red_team_scenario_ids,
+                             reap_command_group, require_preparation_space, test_count_report_paths,
+                             container_test_count_report_paths,
+                             container_playwright_report_paths,
+                             collect_test_counts, validate_red_team_scenario_ids,
                              verify_inspection)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,6 +88,18 @@ class IsolationConfigurationTests(unittest.TestCase):
             collect_publication(root, report)
             self.assertEqual(report['artifact_collection'], 'PASS')
             self.assertEqual((root/'publication/container/guard/report.json').read_text(), '{"fixture":"safe"}')
+
+    def test_publication_rejects_unsanitized_junit_test_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'output'; (root/'container/test-counts').mkdir(parents=True)
+            (root/'container/test-counts/hygiene-unit.xml').write_text(
+                '<testsuites><testcase name="must-not-publish"/></testsuites>')
+            (root/'summary.json').write_text('{}')
+            report = {'result': 'PASS'}
+            collect_publication(root, report)
+            self.assertEqual(report['result'], 'BLOCKED')
+            self.assertEqual(report['collection_error'], 'raw JUnit test names must be removed before publication')
+            self.assertFalse((root/'publication/container/test-counts/hygiene-unit.xml').exists())
 
     def test_external_symlinks_parent_links_fifo_and_unknown_files_never_publish(self):
         for kind in ('symlink', 'parent-link', 'fifo', 'unknown', 'oversized', 'deep-tree'):
@@ -178,6 +194,54 @@ class IsolationConfigurationTests(unittest.TestCase):
 
 
 class Stage2PolicyTests(unittest.TestCase):
+    def test_test_count_collection_uses_only_fixed_stage_report_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'pr-verification.json').write_text(json.dumps(
+                {'passed': 3, 'failed': 0, 'skipped': 1, 'total': 4}))
+            (root/'pr-reports.xml').write_text(
+                '<testsuites><testsuite><testcase name="pass"/>'
+                '<testcase name="fail"><failure/></testcase></testsuite></testsuites>')
+            (root/'unapproved.json').write_text(
+                json.dumps({'passed': 1000, 'failed': 0, 'skipped': 0, 'total': 1000}))
+            container = root/'container'
+            container.mkdir()
+            (container/'hygiene-unit.xml').write_text(
+                '<testsuites><testsuite><testcase name="pass"/>'
+                '<testcase name="fail"><failure/></testcase></testsuite></testsuites>')
+            (container/'unapproved.xml').write_text(
+                '<testsuites><testcase name="fake"/></testsuites>')
+            (container/'e2e').mkdir()
+            (container/'e2e/report.json').write_text(json.dumps({'stats': {
+                'expected': 2, 'unexpected': 1, 'skipped': 0, 'flaky': 0,
+            }}))
+            self.assertEqual([path.name for path in test_count_report_paths(root, 2)],
+                             ['pr-verification.json', 'pr-reports.xml', 'stage2-report-validation.xml'])
+            self.assertEqual([path.name for path in container_test_count_report_paths(container, 2)],
+                             ['hygiene-unit.xml'])
+            self.assertEqual([path.relative_to(container).as_posix()
+                              for path in container_playwright_report_paths(container, 4)],
+                             ['e2e/report.json', 'guard/report.json', 'lifecycle/report.json', 'webmcp/report.json'])
+            counts = collect_test_counts(root, 2, {'PATH': os.environ.get('PATH', '')}, container, container)
+            self.assertEqual(counts, {'passed': 7, 'failed': 3, 'skipped': 1, 'total': 11})
+        self.assertTrue(allowed_evidence('container/test-counts/hygiene-unit.xml'))
+        self.assertTrue(allowed_evidence('container/test-counts/red-team-unit.xml'))
+        self.assertTrue(allowed_evidence('container/test-counts/ci-workflow-unit.xml'))
+        self.assertTrue(allowed_evidence('container/test-counts/r7-variant-unit.xml'))
+        self.assertFalse(allowed_evidence('container/test-counts/unapproved.xml'))
+        stage4_names = [path.name for path in test_count_report_paths(Path('/tmp/counts'), 4)]
+        self.assertEqual(stage4_names[-1], 'webmcp-report.xml')
+
+    def test_container_node_test_runners_emit_junit_count_reports(self):
+        source = (ROOT / 'harness/container/run-foundation.mjs').read_text()
+        commands = re.findall(r"\['node', '--test'[^\n]+", source)
+        self.assertEqual(len(commands), 4)
+        self.assertTrue(all('--test-reporter=junit' in command and
+                            '--test-reporter-destination=/evidence/test-counts/' in command
+                            for command in commands))
+        self.assertIn("'scripts/check_test_hygiene.test.mjs'", source)
+        self.assertIn('/evidence/test-counts/hygiene-unit.xml', source)
+
     def test_stage_three_scenario_ids_must_be_complete_and_unique(self):
         expected = {"R1a", "R1b", "R2"}
         valid = [{"id": name} for name in ("R1a", "R1b", "R2")]
@@ -250,7 +314,7 @@ class Stage2PolicyTests(unittest.TestCase):
             self.assertTrue(path.is_file(), path.name)
 
     def test_trusted_inventory_has_unique_ids_and_reviewed_assertion_minima(self):
-        expected_counts = {"chromium": 8, "chromium-guard-meta": 8, "chromium-webmcp-lifecycle": 4,
+        expected_counts = {"chromium": 11, "chromium-guard-meta": 8, "chromium-webmcp-lifecycle": 4,
                            "chromium-webmcp": 3}
         for project, rows in REPORT_POLICY["projects"].items():
             with self.subTest(project=project):

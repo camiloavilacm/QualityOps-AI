@@ -26,6 +26,7 @@ for (const [label, mutate] of [
   ['privileged pull request trigger', value => value.replace('  pull_request:\n', '  pull_request_target:\n')],
   ['missing Stage 3 gate', value => value.replace('--stage 3', '--stage 1')],
   ['red-team artifact outside trusted runner', value => value.replace('container-stage3/publication/container/red-team/publication/', 'red-team/publication/')],
+  ['unconditional red-team upload after verifier failure', value => value.replace("if: always() && steps.stage3.outcome == 'success'", 'if: always()')],
   ['missing Stage 4 gate', value => value.replace('--stage 4', '--stage 3')],
 ]) test(`workflow policy rejects ${label}`, () => assert.throws(() => validateWorkflow(mutate(workflow), dependabot)))
 

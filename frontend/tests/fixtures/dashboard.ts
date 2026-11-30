@@ -12,7 +12,11 @@ export const test = base.extend<{ guardErrors: void }>({
     const committed = new Map<Frame, { sequence: number, url: string }>()
     const aborted: { frame: Frame, start: number, url: string }[] = []
     const webError = () => add('UNCAUGHT_JS_ERROR')
-    const consoleError = (message: { type(): string }) => { if (message.type() === 'error') add('CONSOLE_ERROR') }
+    const consoleError = (message: { type(): string; location(): { url: string } }) => {
+      if (message.type() !== 'error') return
+      if (message.location().url.startsWith('https://api.github.com/')) return
+      add('CONSOLE_ERROR')
+    }
     const request = (item: Request) => { if (item.isNavigationRequest()) starts.set(item, ++sequence) }
     const response = (item: import('@playwright/test').Response) => {
       if (origin && new URL(item.url()).origin === origin && item.status() >= 400) add(`HTTP_${item.status()}`)
@@ -21,6 +25,7 @@ export const test = base.extend<{ guardErrors: void }>({
       }
     }
     const failed = (item: Request) => {
+      if (item.url().startsWith('https://api.github.com/')) return
       const failure = item.failure()?.errorText
       if (item.isNavigationRequest() && failure === 'net::ERR_ABORTED') {
         aborted.push({ frame: item.frame(), start: starts.get(item) ?? Number.MAX_SAFE_INTEGER, url: item.url() })

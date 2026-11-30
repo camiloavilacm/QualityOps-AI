@@ -28,6 +28,8 @@ test('unsupported environment preserves dashboard', async ({ page }) => {
   }
   expect(await campaignTool.execute({ campaign_id: 'fixture-mixed' })).toMatchObject({ isError: false })
   await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Project overview' })).toBeVisible()
+  await page.getByRole('link', { name: 'Campaigns', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible()
   lifecycle.dispose()
 })

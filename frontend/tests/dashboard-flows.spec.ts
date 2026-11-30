@@ -1,8 +1,67 @@
 import { expect, test } from './fixtures/dashboard'
 
 test.describe('Dashboard multi-view showcase flows', () => {
-  test('passing campaign displays ELIGIBLE with complete evidence and absent investigation', async ({ page }) => {
+  test('overview loads public PR checks and refreshes status manually', async ({ page }) => {
+    const sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/pulls?state=open**', async openRoute => await openRoute.fulfill({ json: [{ number: 41, title: 'Dashboard status', state: 'open', updated_at: '2026-11-30T12:00:00Z', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/pull/41', head: { sha } }] }))
+    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/pulls?state=closed**', async closedRoute => await closedRoute.fulfill({ json: [] }))
+    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/check-runs**', async checksRoute => await checksRoute.fulfill({ json: { check_runs: [
+      { name: 'required-pass', status: 'completed', conclusion: 'success', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/41' },
+      { name: 'required-pending', status: 'in_progress', conclusion: null, html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/42' },
+    ] } }))
+    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/actions/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa**', async runsRoute => await runsRoute.fulfill({ json: { workflow_runs: [] } }))
+
     await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Project overview' })).toBeVisible()
+    const row = page.getByRole('row').filter({ hasText: 'Dashboard status' })
+    await expect(row).toContainText('required-pass')
+    await expect(row).toContainText('required-pending')
+    await expect(row).toContainText('Metrics unavailable')
+    await expect(page.getByText(/Last fetched/)).toBeVisible()
+    await page.getByRole('button', { name: 'Refresh status' }).click()
+    await expect(row).toContainText('required-pass')
+  })
+
+  test('overview renders commit-matched summary metrics and pass, fail, and pending checks', async ({ page }) => {
+    const sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/pulls?state=open**', async openRoute => await openRoute.fulfill({ json: [{ number: 42, title: 'Report-backed run', state: 'open', updated_at: '2026-11-30T12:00:00Z', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/pull/42', head: { sha } }] }))
+    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/pulls?state=closed**', async closedRoute => await closedRoute.fulfill({ json: [] }))
+    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/check-runs**', async checksRoute => await checksRoute.fulfill({ json: { check_runs: [
+      { name: 'passing-check', status: 'completed', conclusion: 'success', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001' },
+      { name: 'failing-check', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001' },
+      { name: 'pending-check', status: 'in_progress', conclusion: null, html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001' },
+    ] } }))
+    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/actions/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa**', async runsRoute => await runsRoute.fulfill({ json: { workflow_runs: [{ id: 9001, head_sha: sha, created_at: '2026-11-30T11:00:00Z', html_url: 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001' }] } }))
+    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/actions/runs/9001/artifacts**', async artifactsRoute => await artifactsRoute.fulfill({ json: { artifacts: [{ id: 500, name: 'qualityops-ci-summary', expired: false }] } }))
+    await page.route('https://api.github.com/repos/camiloavilacm/QualityOps-AI/actions/artifacts/500/zip', async zipRoute => await zipRoute.fulfill({ path: 'scripts/fixtures/github-summary.zip', contentType: 'application/zip' }))
+
+    await page.goto('/')
+    const row = page.getByRole('row').filter({ hasText: 'Report-backed run' })
+    await expect(row).toContainText('passing-check')
+    await expect(row).toContainText('failing-check')
+    await expect(row).toContainText('pending-check')
+    await expect(row).toContainText('failure')
+    await expect(row).toContainText('240s')
+    await expect(row).toContainText('8 passed, 1 failed, 0 skipped')
+    await expect(row.getByRole('link', { name: 'View workflow run ↗' })).toHaveAttribute('href', 'https://github.com/camiloavilacm/QualityOps-AI/actions/runs/9001')
+  })
+
+  test('GitHub rate limit leaves recorded campaign and evaluation views available', async ({ page }) => {
+    await page.route('https://api.github.com/**', async limitedRoute => await limitedRoute.fulfill({
+      status: 403,
+      headers: { 'x-ratelimit-remaining': '0' },
+      json: { message: 'rate limit' },
+    }))
+    await page.goto('/')
+    await expect(page.getByRole('alert')).toContainText('rate limit reached')
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Campaigns' }).click()
+    await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible()
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Evaluation' }).click()
+    await expect(page.getByRole('heading', { name: 'Investigator Evaluation Comparison' })).toBeVisible()
+  })
+
+  test('passing campaign displays ELIGIBLE with complete evidence and absent investigation', async ({ page }) => {
+    await page.goto('/?view=campaigns')
     await page.getByRole('link', { name: /fixture-pass/i }).click()
     await expect(page).toHaveURL(/\?campaign=fixture-pass$/)
 
@@ -53,7 +112,7 @@ test.describe('Dashboard multi-view showcase flows', () => {
   })
 
   test('evaluation view displays 120-trial live benchmark (BLOCKED FAIL) and offline authored comparison', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/?view=campaigns')
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Evaluation' }).click()
     await expect(page).toHaveURL(/\?view=evaluation$/)
 

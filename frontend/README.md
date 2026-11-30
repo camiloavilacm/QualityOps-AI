@@ -11,7 +11,9 @@ npm ci
 npm run dev -- --port 4173
 ```
 
-Open `http://127.0.0.1:4173/` to inspect all cinque campaign cards (`ELIGIBLE`, `BLOCKED`, `INCONCLUSIVE`, and `DIAGNOSED` projection) and the evaluation comparison report (`/?view=evaluation`).
+Open `http://127.0.0.1:4173/` for the project overview, with links to recorded campaigns and the evaluation comparison (`/?view=evaluation`). Campaigns are available at `/?view=campaigns`.
+
+The overview's **Refresh status** button reads public GitHub pull requests and checks on demand. CI publishes the `qualityops-ci-summary` artifact with sanitized run metadata, job results, and aggregate Python `unittest`, Node `node:test`, and Playwright test case counts. Counts include cases reported by those runners. One-off validation checks remain represented by job status. The summary excludes test names, logs, and fixture contents.
 
 ## Verify Exports & Run E2E Tests
 
@@ -21,6 +23,7 @@ From the repository root:
 python -B frontend/scripts/export_mixed.py --check
 python -B frontend/scripts/export_showcase.py --check
 npm --prefix frontend run build
+npm --prefix frontend run test:github-status
 npm --prefix frontend run test:e2e
 ```
 

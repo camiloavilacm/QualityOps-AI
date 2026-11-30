@@ -70,7 +70,7 @@ export function declarations(file, source) {
   return result
 }
 
-const locatorMethods = new Set(['goto', 'getByRole', 'getByText', 'getByLabel', 'getByTestId', 'getByPlaceholder', 'getByTitle', 'getByAltText', 'locator', 'filter', 'nth', 'first', 'last', 'click', 'fill', 'press', 'check', 'uncheck', 'selectOption', 'isVisible', 'textContent', 'innerText', 'count', 'getAttribute', 'url'])
+const locatorMethods = new Set(['goto', 'getByRole', 'getByText', 'getByLabel', 'getByTestId', 'getByPlaceholder', 'getByTitle', 'getByAltText', 'locator', 'filter', 'nth', 'first', 'last', 'click', 'fill', 'press', 'check', 'uncheck', 'selectOption', 'isVisible', 'textContent', 'innerText', 'count', 'getAttribute', 'url', 'route', 'fulfill'])
 const expectationMethods = new Set(['toHaveURL', 'toHaveText', 'toContainText', 'toHaveCount', 'toHaveAttribute', 'toBeVisible', 'toBeHidden', 'toBe', 'toEqual', 'toContain', 'toBeTruthy', 'toBeFalsy', 'toBeDefined', 'toBeUndefined', 'toMatch', 'toBeGreaterThan', 'toBeLessThan'])
 const testMethods = new Set(['describe', 'step', 'beforeEach', 'afterEach', 'beforeAll', 'afterAll'])
 const reservedBindings = new Set(['page', 'test', 'expect'])
@@ -92,6 +92,7 @@ function fixtureCallback(callback, { required = false } = {}) {
 export function checkOrdinarySource(file, source) {
   const tree = syntax(file, source)
   const locatorScopes = new Map()
+  const approvedRouteParameters = new WeakSet()
   const approvedPageParameters = new WeakSet()
   const approvedPageBindings = new WeakSet()
   const hookCalls = new Set(['test.beforeEach', 'test.afterEach', 'test.beforeAll', 'test.afterAll'])
@@ -119,6 +120,7 @@ export function checkOrdinarySource(file, source) {
     const callback = callbackOf(node)
     if (!callback?.body) return
     const locators = new Set(['page'])
+    const routeParameters = new Set()
     // Discover aliases within this test callback only. Names in another test
     // or at module scope cannot authorize Playwright-shaped calls here.
     let changed
@@ -134,8 +136,20 @@ export function checkOrdinarySource(file, source) {
         }
       }
     } while (changed)
+    visit(callback.body, child => {
+      if (!ts.isCallExpression(child) || name(child.expression) !== 'page.route') return
+      assert.equal(child.arguments.length, 2, 'Exact public API route signature required')
+      assert.ok(/^https:\/\/api\.github\.com\//.test(textLiteral(child.arguments[0]) ?? ''), 'Mock routes must target the public GitHub API')
+      const handler = child.arguments[1]
+      assert.ok(ts.isArrowFunction(handler) && handler.parameters.length === 1 && ts.isIdentifier(handler.parameters[0].name), 'Static route handler required')
+      const routeName = handler.parameters[0].name.text
+      assert.ok(!reservedBindings.has(routeName) && !routeParameters.has(routeName), 'Unique route parameter required')
+      routeParameters.add(routeName)
+      approvedRouteParameters.add(handler.parameters[0])
+      locators.add(routeName)
+    })
     for (const locator of locators) {
-      if (locator === 'page') continue
+      if (locator === 'page' || routeParameters.has(locator)) continue
       const bindings = []
       visit(callback.body, child => {
         if (ts.isVariableDeclaration(child) && ts.isIdentifier(child.name) && child.name.text === locator) bindings.push(child)
@@ -158,6 +172,7 @@ export function checkOrdinarySource(file, source) {
       visit(tree, node => {
         const bindingName = ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node)
           ? node.name : ts.isBindingElement(node) ? node.name : undefined
+        if (ts.isParameter(node) && approvedRouteParameters.has(node)) return
         if (!bindingName || !ts.isIdentifier(bindingName) || bindingName.text !== locator) return
         assert.ok(ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isCallExpression(node.initializer), `Untrusted locator-name binding: ${locator}`)
         const owner = testScope(node)
@@ -211,6 +226,12 @@ export function checkOrdinarySource(file, source) {
         fixtureCallback(node.arguments.at(-1))
       }
       if (path === 'test' || path === 'expect' || path === 'expect.poll') return
+      if (path === 'page.route') {
+        assert.equal(node.arguments.length, 2)
+        assert.ok(/^https:\/\/api\.github\.com\//.test(textLiteral(node.arguments[0]) ?? ''))
+        assert.ok(ts.isArrowFunction(node.arguments[1]) && node.arguments[1].parameters.length === 1)
+        return
+      }
       if (root === 'test' && parts.length === 2 && testMethods.has(parts[1])) return
       if (root === 'expect' && parts.slice(1).every(part => part === 'poll' || part === 'not' || expectationMethods.has(part))) return
       if (locators?.has(root) && parts.length > 1 && parts.slice(1).every(part => locatorMethods.has(part))) {
@@ -323,10 +344,14 @@ export function checkConfiguration(source, packageValue, workflow) {
   assert.ok(!/continue-on-error\s*:\s*(?:true|\$\{)/.test(workflow), 'Workflow bypass')
   assert.ok(!/pull_request_target\s*:/.test(workflow), 'Privileged workflow')
   assert.ok(!/(?:\|\|\s*(?:true|echo)|--pass-with-no-tests|continue-on-error\s*:\s*["']?true)/.test(workflow), 'Workflow swallowed failure')
-  // Required checks cannot be conditionally skipped; the artifact upload's always() is the only reviewed condition.
-  const conditions = workflow.split('\n').filter(line => /^\s*if\s*:/.test(line))
-  assert.ok(conditions.every(line => /^\s{8}if:\s*always\(\)\s*$/.test(line)), 'Conditional verification bypass')
-  for (const job of ['python-contracts-and-eval:', 'frontend-e2e:']) assert.equal(workflow.split('\n').filter(line => line === `  ${job}`).length, 1, `Missing/duplicate workflow job ${job}`)
+  // Required checks cannot be conditionally skipped; only artifact collection may run after failure.
+  const workflowLines = workflow.split('\n')
+  const conditions = workflowLines.map((line, index) => ({ line, index })).filter(({ line }) => /^\s*if\s*:/.test(line))
+  assert.ok(conditions.every(({ line, index }) => /^\s{8}if:\s*always\(\)\s*$/.test(line) ||
+    /^\s{4}if:\s*always\(\)\s*$/.test(line) ||
+    (line === "        if: always() && steps.stage3.outcome == 'success'" &&
+      workflowLines[index - 1] === '      - name: Preserve local red-team evidence')), 'Conditional verification bypass')
+  for (const job of ['python-contracts-and-eval:', 'frontend-e2e:', 'publish-ci-summary:']) assert.equal(workflow.split('\n').filter(line => line === `  ${job}`).length, 1, `Missing/duplicate workflow job ${job}`)
   const runLines = []
   let inRun = false
   for (const line of workflow.split('\n')) {
@@ -335,7 +360,7 @@ export function checkConfiguration(source, packageValue, workflow) {
     if (inRun && /^ {10}\S/.test(line)) runLines.push(line.trim())
     else if (line.trim() && !/^ {10}/.test(line)) inRun = false
   }
-  for (const command of ['backend.ingestion.test_importer backend.gate.test_gate', 'backend.investigator.test_investigator backend.investigator.test_retrieval', 'unittest discover -s evaluators -p test_evaluate.py', 'tests/test_vertical_slice.py', 'frontend/scripts/export_mixed.py --check', 'frontend/scripts/export_showcase.py --check', 'harness/run_pr_verification.mjs']) assert.ok(runLines.some(line => /^(?:python|node)\s/.test(line) && line.includes(command)), `Missing workflow command ${command}`)
+  for (const command of ['backend.ingestion.test_importer backend.gate.test_gate', 'backend.investigator.test_investigator backend.investigator.test_retrieval', 'discover -s evaluators -p test_evaluate.py', 'tests/test_vertical_slice.py', 'frontend/scripts/export_mixed.py --check', 'frontend/scripts/export_showcase.py --check', 'harness/run_pr_verification.mjs']) assert.ok(runLines.some(line => /^(?:python|node)\s/.test(line) && line.includes(command)), `Missing workflow command ${command}`)
   for (const [key, expected] of Object.entries({ pw: 'playwright', typecheck: 'tsc --noEmit', 'test:e2e': 'playwright test --project=chromium', 'test:guard': 'node scripts/test_guard_fixture.mjs --report artifacts/guard/report.json', 'test:webmcp-lifecycle': 'node scripts/test_webmcp_lifecycle.mjs --report artifacts/webmcp-lifecycle/report.json', 'test:webmcp': 'playwright test --project=chromium-webmcp', build: 'tsc --noEmit && vite build --base=./', 'check:hygiene': 'node scripts/check_test_hygiene.mjs', 'test:hygiene': 'node --test scripts/check_test_hygiene.test.mjs', 'test:canary': 'node scripts/check_canary_regression.mjs' })) assert.equal(packageValue.scripts[key], expected, `Changed required script ${key}`)
   assert.ok(!/(?:\|\|\s*(?:true|echo)|--pass-with-no-tests|--retries[= ]+[1-9])/.test(JSON.stringify(packageValue.scripts)), 'Package bypass')
   return true
