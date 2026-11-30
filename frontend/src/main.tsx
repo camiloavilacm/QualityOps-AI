@@ -1,8 +1,10 @@
 import { createRoot } from 'react-dom/client'
+import { useEffect, useState } from 'react'
 import liveEval from './live-evaluation.json'
 import showcase from './showcase-export.json'
 import './styles.css'
 import { initializeDashboardTools } from './webmcp'
+import { fetchGitHubStatus, GitHubStatusError, type PullRequestStatus, type StatusSnapshot } from './github-status'
 
 type GateReason = {
   code: string
@@ -124,6 +126,99 @@ function CampaignList() {
   )
 }
 
+function formatTimestamp(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString()
+}
+
+function ProjectOverview() {
+  const [snapshot, setSnapshot] = useState<StatusSnapshot | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const refresh = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      setSnapshot(await fetchGitHubStatus())
+    } catch (caught) {
+      setError(caught instanceof GitHubStatusError ? caught.message : 'GitHub status is unavailable. Recorded campaign and evaluation data is still available.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { void refresh() }, [])
+
+  return (
+    <>
+      <section aria-labelledby="overview-title">
+        <h1 id="overview-title">Project overview</h1>
+        <p className="lede">Recorded release decisions, investigator evaluation, and public pull request checks.</p>
+        <div className="overview-links">
+          <a className="panel overview-link" href="?view=campaigns">
+            <strong>Campaigns</strong><span>{campaigns.length} recorded campaign views</span><span className="open-label">Browse campaign details ↗</span>
+          </a>
+          <a className="panel overview-link" href="?view=evaluation">
+            <strong>Investigator evaluation</strong><span>{evaluation.case_count}-case offline authored comparison and recorded live benchmark</span><span className="open-label">Inspect evaluation results ↗</span>
+          </a>
+        </div>
+      </section>
+      <section className="panel checks-panel" aria-labelledby="pull-requests-heading" aria-busy={loading}>
+        <div className="panel-header">
+          <div>
+            <h2 id="pull-requests-heading">Pull requests and CI</h2>
+            <p className="lede-sm">All open pull requests and the 10 most recently updated closed pull requests.</p>
+          </div>
+          <button className="refresh-button" type="button" onClick={() => void refresh()} disabled={loading}>
+            {loading ? 'Refreshing…' : 'Refresh status'}
+          </button>
+        </div>
+        <p className="status-meta" aria-live="polite">
+          {loading && !snapshot ? 'Loading public GitHub status…' : snapshot ? `Last fetched ${formatTimestamp(snapshot.fetchedAt)}` : 'Status has not been fetched.'}
+        </p>
+        {error && <p className="status-error" role="alert">{error}</p>}
+        {snapshot && <PullRequestTable prs={snapshot.prs} />}
+      </section>
+    </>
+  )
+}
+
+function PullRequestTable({ prs }: { prs: PullRequestStatus[] }) {
+  return (
+    <div className="table-wrap">
+      <table className="data-table pr-table">
+        <thead><tr><th>Pull request</th><th>State</th><th>Checks</th><th>CI metrics</th><th>Run</th></tr></thead>
+        <tbody>
+          {prs.length === 0 ? <tr><td colSpan={5}>No matching pull requests were returned.</td></tr> : prs.map((pr) => (
+            <tr key={`${pr.number}:${pr.head_sha}`}>
+              <td><a href={pr.html_url}>#{pr.number} {pr.title}</a><small>Commit <code>{pr.head_sha.slice(0, 12)}</code></small></td>
+              <td><span className={`pill ${pr.state}`}>{pr.state}</span><small>Updated {formatTimestamp(pr.updated_at)}</small></td>
+              <td>{pr.checks.length === 0 ? <span className="muted">No checks recorded</span> : <ul className="check-list">{pr.checks.map((check, index) => (
+                <li key={`${check.name}:${index}`}><a href={check.details_url}>{check.name}</a> <span className={`pill ${check.status === 'completed' ? (check.conclusion ?? 'neutral') : 'pending'}`}>{check.status === 'completed' ? check.conclusion : check.status}</span></li>
+              ))}</ul>}</td>
+              <td>{pr.metrics ? <SummaryMetrics metrics={pr.metrics} /> : <span className="muted">Metrics unavailable</span>}</td>
+              <td>{pr.runUrl ? <a href={pr.runUrl}>View workflow run ↗</a> : <span className="muted">No run for this commit</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function SummaryMetrics({ metrics }: { metrics: NonNullable<PullRequestStatus['metrics']> }) {
+  const jobs = Object.entries(metrics.required_jobs)
+  return (
+    <div className="summary-metrics">
+      <span className={`pill ${metrics.conclusion}`}>{metrics.conclusion}</span>
+      <small>{metrics.duration_seconds}s · {formatTimestamp(metrics.completed_at)}</small>
+      {jobs.map(([name, result]) => <small key={name}>{name}: <span className={`job-result ${result}`}>{result}</span></small>)}
+      {metrics.test_counts ? <small>Python, Node + browser test cases: {metrics.test_counts.passed} passed, {metrics.test_counts.failed} failed, {metrics.test_counts.skipped} skipped</small> : <small>Test counts unavailable</small>}
+    </div>
+  )
+}
+
 function InvestigationPanel({ investigation }: { investigation: InvestigationRecord | null }) {
   if (!investigation) {
     return (
@@ -185,7 +280,7 @@ function CampaignDetail({ entry }: { entry: CampaignEntry }) {
   const { gate, evidence, investigation } = entry
   return (
     <>
-      <a className="back" href="./">← All campaigns</a>
+      <a className="back" href="?view=campaigns">← All campaigns</a>
       <h1>{entry.title}</h1>
       <p className="campaign-id">
         <code>{entry.id}</code>
@@ -299,7 +394,7 @@ function EvaluationView() {
 
   return (
     <>
-      <a className="back" href="./">← All campaigns</a>
+      <a className="back" href="?view=campaigns">← Project overview</a>
       <h1>Investigator Evaluation Comparison</h1>
       <p className="lede">
         Deterministic grader comparisons on the {liveEval.cases}-case held-out corpus (v{liveEval.corpus_version}, grader v{liveEval.grader_version}). Held-out ground truth stays private.
@@ -435,7 +530,8 @@ function App() {
         <div className="shell topbar-inner">
           <a className="brand" href="./"><span className="brand-mark" aria-hidden="true">Q</span> QualityOps AI</a>
           <nav className="topnav" aria-label="Primary">
-            <a href="./" aria-current={view !== 'evaluation' && selection === null ? 'page' : undefined}>Campaigns</a>
+            <a href="./" aria-current={view === null && selection === null ? 'page' : undefined}>Overview</a>
+            <a href="?view=campaigns" aria-current={view === 'campaigns' || (view === null && selection !== null) ? 'page' : undefined}>Campaigns</a>
             <a href="?view=evaluation" aria-current={view === 'evaluation' ? 'page' : undefined}>Evaluation</a>
           </nav>
         </div>
@@ -443,15 +539,17 @@ function App() {
       <main className="shell">
         {view === 'evaluation' ? (
           <EvaluationView />
-        ) : selection === null ? (
+        ) : selection === null && view === 'campaigns' ? (
           <CampaignList />
+        ) : selection === null ? (
+          <ProjectOverview />
         ) : matched ? (
           <CampaignDetail entry={matched} />
         ) : (
           <>
             <h1>Campaign unavailable</h1>
             <p className="lede">This campaign has no local dashboard export.</p>
-            <a className="back" href="./">← All campaigns</a>
+            <a className="back" href="?view=campaigns">← All campaigns</a>
           </>
         )}
       </main>

@@ -61,6 +61,7 @@ try {
   if (chromiumVersion !== policy.chromium) throw new Error('Chromium version mismatch')
   write('/evidence/versions.json', { node: process.version, playwright: policy.playwright, chromium: chromiumVersion })
   fs.mkdirSync('/evidence/e2e', { recursive: true })
+  fs.mkdirSync('/evidence/test-counts', { recursive: true })
   if (stage >= 4) fs.mkdirSync('/evidence/webmcp', { recursive: true })
   const steps = [
     ['probe', ['node', 'scripts/probe_webmcp.mjs', '--output', '/evidence/probe.json']],
@@ -73,7 +74,7 @@ try {
     ['lifecycle', ['node', 'scripts/test_webmcp_lifecycle.mjs', '--report', '/evidence/lifecycle/report.json']],
   ]
   if (stage >= 2) steps.push(
-    ['hygiene-unit', ['npm', 'run', 'test:hygiene']],
+    ['hygiene-unit', ['node', '--test', '--test-reporter=junit', '--test-reporter-destination=/evidence/test-counts/hygiene-unit.xml', 'scripts/check_test_hygiene.test.mjs']],
     ['hygiene-chromium', ['npm', 'run', 'check:hygiene', '--', '--project=chromium', '--report', '/evidence/e2e/report.json'],
       { env: { PW_HYGIENE_OUTPUT_DIR: '/evidence/hygiene/chromium' } }],
     ['hygiene-chromium-guard-meta', ['npm', 'run', 'check:hygiene', '--', '--project=chromium-guard-meta', '--report', '/evidence/guard/report.json'],
@@ -85,9 +86,9 @@ try {
   if (stage >= 3) steps.push(
     ['red-team', ['node', '/opt/qualityops/harness/verify_red_team_matrix.mjs', '--local', '--output', '/evidence/red-team']],
     ['ci-workflow', ['node', '/opt/qualityops/harness/check_ci_workflow.mjs']],
-    ['red-team-unit', ['node', '--test', '/opt/qualityops/harness/test_red_team_matrix.mjs']],
-    ['ci-workflow-unit', ['node', '--test', '/opt/qualityops/harness/test_ci_workflow.mjs']],
-    ['r7-variant-unit', ['node', '--test', '/opt/qualityops/harness/test_r7_variant.mjs']],
+    ['red-team-unit', ['node', '--test', '--test-reporter=junit', '--test-reporter-destination=/evidence/test-counts/red-team-unit.xml', '/opt/qualityops/harness/test_red_team_matrix.mjs']],
+    ['ci-workflow-unit', ['node', '--test', '--test-reporter=junit', '--test-reporter-destination=/evidence/test-counts/ci-workflow-unit.xml', '/opt/qualityops/harness/test_ci_workflow.mjs']],
+    ['r7-variant-unit', ['node', '--test', '--test-reporter=junit', '--test-reporter-destination=/evidence/test-counts/r7-variant-unit.xml', '/opt/qualityops/harness/test_r7_variant.mjs']],
   )
   if (stage >= 4) steps.push(
     ['probe-stage4-pre-summary', ['node', 'scripts/probe_webmcp.mjs', '--output', '/evidence/probe-stage4.json']],

@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures/dashboard'
 
 test('mixed campaign displays BLOCKED with confirmed failure for x and missing evidence for y', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?view=campaigns')
 
   // Open the mixed campaign through its intended control
   await page.getByRole('link', { name: /fixture-mixed/i }).click()

@@ -14,8 +14,14 @@ concurrency:
 
 jobs:
   python-contracts-and-eval:
+    outputs:
+      test_counts: ${{ steps.collect-counts.outputs.counts }}
+      run_started_at: ${{ steps.run-meta.outputs.started_at }}
     runs-on: ubuntu-latest
     steps:
+      - name: Record run start time
+        id: run-meta
+        run: echo "started_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,22 +50,22 @@ jobs:
       - name: Verify contracts and container-launcher components
         run: |
           python -B harness/checks.py contracts
-          python -B -m unittest -v harness.test_pr_verification
+          python -B frontend/scripts/run_counted_unittest.py --count-file test-counts/pr-verification.json -v harness.test_pr_verification
 
       - name: Run A1 ingestion and deterministic gate tests
-        run: python -B -m unittest -v backend.ingestion.test_importer backend.gate.test_gate
+        run: python -B frontend/scripts/run_counted_unittest.py --count-file test-counts/ingestion-gate.json -v backend.ingestion.test_importer backend.gate.test_gate
 
       - name: Run B2 read-only investigator and retrieval tests
-        run: python -B -m unittest -v backend.investigator.test_investigator backend.investigator.test_retrieval
+        run: python -B frontend/scripts/run_counted_unittest.py --count-file test-counts/investigator-retrieval.json -v backend.investigator.test_investigator backend.investigator.test_retrieval
 
       - name: Run B1 offline evaluation and grader tests
-        run: python -B -m unittest discover -s evaluators -p test_evaluate.py -v
+        run: python -B frontend/scripts/run_counted_unittest.py --count-file test-counts/evaluation.json discover -s evaluators -p test_evaluate.py -v
 
       - name: Verify offline grader calibration and blind-review separation
-        run: python -B -m unittest discover -s evaluators -p test_calibrate.py -v
+        run: python -B frontend/scripts/run_counted_unittest.py --count-file test-counts/calibration.json discover -s evaluators -p test_calibrate.py -v
 
       - name: Run Stage 2 vertical-slice integration tests
-        run: python -B -m unittest -v tests/test_vertical_slice.py
+        run: python -B frontend/scripts/run_counted_unittest.py --count-file test-counts/vertical-slice.json -v tests/test_vertical_slice.py
 
       - name: Verify sanitized dashboard exports
         run: |
@@ -69,12 +75,27 @@ jobs:
       - name: Reconcile published execution reasons with fixture observations
         run: |
           python -B -m harness.sql_audit
-          (cd harness && python -B -m unittest -v test_checks.SqlAuditTests)
+          (cd harness && python -B ../frontend/scripts/run_counted_unittest.py --count-file ../test-counts/sql-audit.json -v test_checks.SqlAuditTests)
+
+      - name: Aggregate Python unittest counts
+        id: collect-counts
+        if: always()
+        run: >-
+          python -B frontend/scripts/aggregate_test_counts.py
+          --count-file test-counts/pr-verification.json
+          --count-file test-counts/ingestion-gate.json
+          --count-file test-counts/investigator-retrieval.json
+          --count-file test-counts/evaluation.json
+          --count-file test-counts/calibration.json
+          --count-file test-counts/vertical-slice.json
+          --count-file test-counts/sql-audit.json
 
       - name: Record sanitized export digests
         run: sha256sum frontend/src/mixed-campaign.json frontend/src/showcase-export.json
 
   frontend-e2e:
+    outputs:
+      test_counts: ${{ steps.collect-counts.outputs.counts }}
     # Bootstrap feedback only. This workflow cannot accept its own verifier revision.
     # Trusted candidate overlays run separately from a human-accepted verifier checkout.
     runs-on: ubuntu-latest
@@ -107,11 +128,21 @@ jobs:
       - name: Install pinned Python harness dependency
         run: pip install --no-cache-dir -r harness/requirements.txt "jsonschema[format-nongpl]==4.26.0"
       - name: Check independent report validator
-        run: node --test harness/test_pr_reports.mjs
+        run: |
+          mkdir -p test-counts
+          node --test --test-reporter=junit --test-reporter-destination=test-counts/pr-reports.xml harness/test_pr_reports.mjs
       - name: Run cumulative Linux amd64 Stage 3 verification
         run: |
           revision=$(git rev-parse HEAD)
           node harness/run_pr_verification.mjs --bootstrap --stage 3 --verifier-revision "$revision" --candidate-revision "$revision" --output harness/artifacts/container-stage3
+      - name: Aggregate Stage 3 browser test counts
+        id: collect-counts
+        if: always()
+        run: >-
+          python -B frontend/scripts/aggregate_test_counts.py
+          --summary-counts harness/artifacts/container-stage3/publication/summary.json
+          --junit-report test-counts/pr-reports.xml
+          --delete-junit-reports
       - name: Preserve cumulative bootstrap evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -132,6 +163,8 @@ jobs:
           if-no-files-found: error
 
   frontend-webmcp:
+    outputs:
+      test_counts: ${{ steps.collect-counts.outputs.counts }}
     # Cumulative Stage 4 browser evidence; bootstrap feedback is not verifier acceptance.
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -168,6 +201,13 @@ jobs:
         run: |
           revision=$(git rev-parse HEAD)
           node harness/run_pr_verification.mjs --bootstrap --stage 4 --verifier-revision "$revision" --candidate-revision "$revision" --output harness/artifacts/container-stage4
+      - name: Aggregate Stage 4 browser test counts
+        id: collect-counts
+        if: always()
+        run: >-
+          python -B frontend/scripts/aggregate_test_counts.py
+          --summary-counts harness/artifacts/container-stage4/publication/summary.json
+          --delete-junit-reports
       - name: Preserve cumulative WebMCP evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -175,4 +215,35 @@ jobs:
           name: container-stage4-${{ github.run_id }}-${{ github.run_attempt }}
           path: harness/artifacts/container-stage4/publication/
           retention-days: 7
+          if-no-files-found: error
+
+  publish-ci-summary:
+    if: always()
+    needs: [python-contracts-and-eval, frontend-e2e, frontend-webmcp]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: frontend/scripts/create_ci_summary.py
+          sparse-checkout-cone-mode: false
+      - name: Create allowlisted public summary
+        env:
+          RUN_STARTED_AT: ${{ needs.python-contracts-and-eval.outputs.run_started_at }}
+          JOB_PYTHON: ${{ needs.python-contracts-and-eval.result }}
+          JOB_E2E: ${{ needs.frontend-e2e.result }}
+          JOB_WEBMCP: ${{ needs.frontend-webmcp.result }}
+          COUNTS_PYTHON: ${{ needs.python-contracts-and-eval.outputs.test_counts }}
+          COUNTS_E2E: ${{ needs.frontend-e2e.outputs.test_counts }}
+          COUNTS_WEBMCP: ${{ needs.frontend-webmcp.outputs.test_counts }}
+        run: python frontend/scripts/create_ci_summary.py
+      - name: Upload summary artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualityops-ci-summary
+          path: summary/summary.json
+          retention-days: 90
           if-no-files-found: error

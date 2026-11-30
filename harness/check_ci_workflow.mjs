@@ -31,11 +31,13 @@ export function validateWorkflow(source, dependabot) {
     'python -B harness/checks.py contracts',
     'backend.ingestion.test_importer backend.gate.test_gate',
     'backend.investigator.test_investigator backend.investigator.test_retrieval',
-    'unittest discover -s evaluators -p test_evaluate.py',
+    'discover -s evaluators -p test_evaluate.py',
     'tests/test_vertical_slice.py',
     'frontend/scripts/export_mixed.py --check',
     'frontend/scripts/export_showcase.py --check',
   ]) assert.ok(source.includes(command), `Missing offline check: ${command}`)
+  assert.match(source, /run_counted_unittest\.py/)
+  assert.match(source, /aggregate_test_counts\.py[\s\S]*?--count-file test-counts\/pr-verification\.json/)
   assert.match(source, /run_pr_verification\.mjs --bootstrap --stage 3/)
   assert.match(source, /run_pr_verification\.mjs --bootstrap --stage 4/)
   assert.match(source, /path: harness\/artifacts\/container-stage3\/publication\//)

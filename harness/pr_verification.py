@@ -8,6 +8,7 @@ import signal
 import stat
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -93,6 +94,66 @@ def read_json(path):
     return json.loads(path.read_bytes())
 
 
+def test_count_report_paths(directory, stage):
+    """Select only report names produced by the launcher's fixed test commands."""
+    names = []
+    if stage >= 2:
+        names.extend(['pr-verification.json', 'pr-reports.xml', 'stage2-report-validation.xml'])
+    if stage >= 3:
+        names.extend(['ingestion-gate.json', 'investigator-retrieval.json',
+                      'evaluation.json', 'vertical-slice.json'])
+    if stage >= 4:
+        names.append('webmcp-report.xml')
+    return [directory / name for name in names]
+
+
+def container_test_count_report_paths(directory, stage):
+    names = []
+    if stage >= 2:
+        names.append('hygiene-unit.xml')
+    if stage >= 3:
+        names.extend(['red-team-unit.xml', 'ci-workflow-unit.xml', 'r7-variant-unit.xml'])
+    return [directory / name for name in names]
+
+
+def container_playwright_report_paths(directory, stage):
+    names = ['e2e/report.json', 'guard/report.json', 'lifecycle/report.json']
+    if stage >= 4:
+        names.append('webmcp/report.json')
+    return [directory / name for name in names]
+
+
+def collect_test_counts(directory, stage, env, container_directory=None, evidence_directory=None):
+    """Read only the count files named by the reviewer's fixed command list."""
+    args = [sys.executable, str(ROOT / 'frontend/scripts/aggregate_test_counts.py')]
+    found = False
+    for path in test_count_report_paths(directory, stage):
+        if not path.exists():
+            continue
+        found = True
+        args.extend(['--count-file' if path.suffix == '.json' else '--junit-report', str(path)])
+    if container_directory is not None:
+        for path in container_test_count_report_paths(container_directory, stage):
+            if path.exists():
+                found = True
+                args.extend(['--junit-report', str(path)])
+    if evidence_directory is not None:
+        for path in container_playwright_report_paths(evidence_directory, stage):
+            if path.exists():
+                found = True
+                args.extend(['--playwright-report', str(path)])
+    if not found:
+        return None
+    try:
+        completed = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, timeout=15)
+        if completed.returncode != 0:
+            return None
+        counts = json.loads(completed.stdout)
+        return counts if isinstance(counts, dict) else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
 def allowed_evidence(name):
     if name == 'summary.json' or re.fullmatch(r'command-[0-9]+[.]log', name):
         return True
@@ -107,6 +168,8 @@ def allowed_evidence(name):
                     'hygiene-chromium.log', 'hygiene-chromium-guard-meta.log',
                     'hygiene-chromium-webmcp-lifecycle.log', 'red-team.log', 'ci-workflow.log',
                     'red-team-unit.log', 'ci-workflow-unit.log', 'r7-variant-unit.log'}:
+        return True
+    if re.fullmatch(r'test-counts/(?:hygiene-unit|red-team-unit|ci-workflow-unit|r7-variant-unit)[.]xml', relative):
         return True
     if relative == 'red-team/publication/red-team-summary.json' or re.fullmatch(
             r'red-team/publication/cases/R(?:1a|1b|[2-9]|1[0-1]|13)[.]json', relative):
@@ -198,6 +261,8 @@ def collect_publication(output, report):
         staged.mkdir()
         try:
             files = evidence_files(output)
+            if any(name.startswith('container/test-counts/') and name.endswith('.xml') for _, name in files):
+                raise Blocked('raw JUnit test names must be removed before publication')
             for source, name in files:
                 target = staged / name
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -328,15 +393,19 @@ def main():
         parser.error("output must be a new path")
     output.mkdir(parents=True)
     reserve = output / '.report-reserve'
+    test_counts_dir = output / '.test-counts'
+    test_counts_dir.mkdir()
     started = time.monotonic()
     records = []
     report = {"result": "BLOCKED", "stage": args.stage,
               "verifier_revision": args.verifier_revision, "candidate_revision": args.candidate_revision,
               "commands": records, "remote": {"R12": "NOT RUN", "R14": "NOT RUN"},
-              "trust": "No candidate result authorizes verifier acceptance or merge."}
+              "trust": "No candidate result authorizes verifier acceptance or merge.",
+              "test_counts": None}
     name = "qualityops-verify-" + uuid.uuid4().hex
     docker = shutil.which("docker")
     created = False
+    test_counts_collected = False
     scratch_manager = None
     env = {"PATH": os.environ.get("PATH", os.defpath), "LANG": "C.UTF-8",
            "PW_VERIFIER_REVISION": args.verifier_revision, "PW_CANDIDATE_REVISION": args.candidate_revision}
@@ -355,6 +424,15 @@ def main():
         if row["exit_code"]:
             raise Blocked("command failed; see bounded command log")
         return content
+
+    def counted_python_test(name, *test_args):
+        return ["python3", "-B", str(ROOT / "frontend/scripts/run_counted_unittest.py"),
+                "--count-file", str(test_counts_dir / f"{name}.json"), *test_args]
+
+    def counted_node_test(name, test_file):
+        return ["node", "--test", "--test-reporter=junit",
+                f"--test-reporter-destination={test_counts_dir / (name + '.xml')}",
+                str(ROOT / test_file)]
 
     try:
         # Release in finally so resource exhaustion still leaves room for bounded reports.
@@ -392,16 +470,16 @@ def main():
         scope = check_scope(ROOT, args.verifier_revision, args.candidate_revision)
         report["scope"] = scope
         if args.stage >= 2:
-            run(["python3", "-B", "-m", "unittest", "harness.test_pr_verification", "-q"])
-            run(["node", "--test", str(ROOT / "harness/test_pr_reports.mjs")])
-            run(["node", "--test", str(ROOT / "harness/test_stage2_report_validation.mjs")])
+            run(counted_python_test("pr-verification", "-q", "harness.test_pr_verification"))
+            run(counted_node_test("pr-reports", "harness/test_pr_reports.mjs"))
+            run(counted_node_test("stage2-report-validation", "harness/test_stage2_report_validation.mjs"))
         if args.stage >= 3:
             stage3_commands = [
                 ["python3", "-B", "harness/checks.py", "contracts"],
-                ["python3", "-B", "-m", "unittest", "-v", "backend.ingestion.test_importer", "backend.gate.test_gate"],
-                ["python3", "-B", "-m", "unittest", "-v", "backend.investigator.test_investigator", "backend.investigator.test_retrieval"],
-                ["python3", "-B", "-m", "unittest", "discover", "-s", "evaluators", "-p", "test_evaluate.py", "-v"],
-                ["python3", "-B", "-m", "unittest", "-v", "tests/test_vertical_slice.py"],
+                counted_python_test("ingestion-gate", "-v", "backend.ingestion.test_importer", "backend.gate.test_gate"),
+                counted_python_test("investigator-retrieval", "-v", "backend.investigator.test_investigator", "backend.investigator.test_retrieval"),
+                counted_python_test("evaluation", "discover", "-s", "evaluators", "-p", "test_evaluate.py", "-v"),
+                counted_python_test("vertical-slice", "-v", "tests/test_vertical_slice.py"),
                 ["python3", "-B", "frontend/scripts/export_mixed.py", "--check"],
                 ["python3", "-B", "frontend/scripts/export_showcase.py", "--check"],
                 ["ruby", "-e", "require 'yaml'; YAML.parse_file('.github/workflows/ci.yml'); YAML.parse_file('.github/dependabot.yml')"],
@@ -409,7 +487,7 @@ def main():
             for command in stage3_commands:
                 run(command)
         if args.stage >= 4:
-            run(["node", "--test", str(ROOT / "harness/test_webmcp_report.mjs")])
+            run(counted_node_test("webmcp-report", "harness/test_webmcp_report.mjs"))
         # External maintainer record is never loaded from candidate inputs or mounted into Docker.
         if args.bootstrap:
             if args.candidate_revision != args.verifier_revision:
@@ -490,6 +568,12 @@ def main():
                     raise Blocked("container memory limit exceeded")
             # Container is stopped. Reject every link/special/unknown artifact before host reads.
             evidence_files(evidence, name_prefix='container/')
+            report["test_counts"] = collect_test_counts(
+                test_counts_dir, args.stage, env, evidence / 'test-counts', evidence)
+            for count_report in container_test_count_report_paths(evidence / 'test-counts', args.stage):
+                if count_report.exists():
+                    count_report.unlink()
+            test_counts_collected = True
             foundation = read_json(evidence / "foundation.json")
             if execution_error:
                 report["result"] = "FAIL" if foundation.get("result") == "FAIL" else "BLOCKED"
@@ -588,6 +672,14 @@ def main():
             report["cleanup"] = "NOT RUN; no container created"
         if scratch_manager:
             scratch_manager.cleanup()
+        if not test_counts_collected:
+            report["test_counts"] = collect_test_counts(test_counts_dir, args.stage, env)
+        try:
+            shutil.rmtree(test_counts_dir)
+        except OSError:
+            report["test_counts"] = None
+            report["result"] = "BLOCKED"
+            report["reason"] = "test count intermediates could not be removed"
         reserve.unlink(missing_ok=True)
         report["duration_seconds"] = round(time.monotonic() - started, 3)
         (output / "summary.json").write_text(json.dumps(report, indent=2) + "\n")

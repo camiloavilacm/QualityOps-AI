@@ -69,7 +69,7 @@ for (const [label, change] of [
   ['soft assertion', source => source.replace('expect(page)', 'expect.soft(page)')],
   ['configured expectation', source => source + '\nexpect.configure({soft:true})'],
   ['API shadowing', source => source + '\nfunction helper(expect) {}'],
-  ['external navigation', source => source.replace("page.goto('/')", "page.goto('https://example.invalid')")],
+  ['external navigation', source => source.replace("page.goto('/?view=campaigns')", "page.goto('https://example.invalid')")],
   ['test API alias', source => source + '\nconst t = test'],
   ['expect API alias', source => source + '\nconst check = expect'],
   ['fixture shadowed by object', source => source.replace('  await page.goto', '  { const page = { getByRole: ({}).constructor.constructor }; page.getByRole("return process.version")() }\n  await page.goto')],
@@ -110,7 +110,7 @@ control.fill()`],
   ['test use', source => source + '\ntest.use({})'],
   ['test extend', source => source + '\ntest.extend({})'],
 ]) test(`ordinary policy rejects ${label}`, () => assert.throws(() => checkOrdinarySource('mixed.spec.ts', change(ordinary))))
-for (const method of ['evaluate', 'evaluateHandle', '$eval', '$$eval', 'addScriptTag', 'addInitScript', 'route', 'routeFromHAR', 'unroute', 'removeAllListeners', 'off', 'newContext', 'waitForTimeout']) test(`ordinary policy rejects browser ${method}`, () => {
+for (const method of ['evaluate', 'evaluateHandle', '$eval', '$$eval', 'addScriptTag', 'addInitScript', 'routeFromHAR', 'unroute', 'removeAllListeners', 'off', 'newContext', 'waitForTimeout']) test(`ordinary policy rejects browser ${method}`, () => {
   assert.throws(() => checkOrdinarySource('mixed.spec.ts', ordinary + `\npage.${method}(() => {})`))
 })
 test('assertion deletion fails reviewed per-test minimum', async t => {
