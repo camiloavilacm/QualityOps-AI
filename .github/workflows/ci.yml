@@ -132,6 +132,7 @@ jobs:
           mkdir -p test-counts
           node --test --test-reporter=junit --test-reporter-destination=test-counts/pr-reports.xml harness/test_pr_reports.mjs
       - name: Run cumulative Linux amd64 Stage 3 verification
+        id: stage3
         run: |
           revision=$(git rev-parse HEAD)
           node harness/run_pr_verification.mjs --bootstrap --stage 3 --verifier-revision "$revision" --candidate-revision "$revision" --output harness/artifacts/container-stage3
@@ -153,7 +154,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Preserve local red-team evidence
-        if: always()
+        if: always() && steps.stage3.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: local-red-team-${{ github.run_id }}-${{ github.run_attempt }}

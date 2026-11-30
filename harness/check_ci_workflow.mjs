@@ -39,6 +39,8 @@ export function validateWorkflow(source, dependabot) {
   assert.match(source, /run_counted_unittest\.py/)
   assert.match(source, /aggregate_test_counts\.py[\s\S]*?--count-file test-counts\/pr-verification\.json/)
   assert.match(source, /run_pr_verification\.mjs --bootstrap --stage 3/)
+  assert.match(source, /id: stage3[\s\S]*?if: always\(\) && steps\.stage3\.outcome == 'success'/,
+    'Red-team evidence upload must not fail a job when Stage 3 stops before producing it')
   assert.match(source, /run_pr_verification\.mjs --bootstrap --stage 4/)
   assert.match(source, /path: harness\/artifacts\/container-stage3\/publication\//)
   assert.match(source, /path: harness\/artifacts\/container-stage3\/publication\/container\/red-team\/publication\//)

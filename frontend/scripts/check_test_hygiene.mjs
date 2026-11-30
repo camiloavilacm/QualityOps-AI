@@ -344,9 +344,13 @@ export function checkConfiguration(source, packageValue, workflow) {
   assert.ok(!/continue-on-error\s*:\s*(?:true|\$\{)/.test(workflow), 'Workflow bypass')
   assert.ok(!/pull_request_target\s*:/.test(workflow), 'Privileged workflow')
   assert.ok(!/(?:\|\|\s*(?:true|echo)|--pass-with-no-tests|continue-on-error\s*:\s*["']?true)/.test(workflow), 'Workflow swallowed failure')
-  // Required checks cannot be conditionally skipped; the artifact upload's always() is the only reviewed condition.
-  const conditions = workflow.split('\n').filter(line => /^\s*if\s*:/.test(line))
-  assert.ok(conditions.every(line => /^\s{8}if:\s*always\(\)\s*$/.test(line) || /^\s{4}if:\s*always\(\)\s*$/.test(line)), 'Conditional verification bypass')
+  // Required checks cannot be conditionally skipped; only artifact collection may run after failure.
+  const workflowLines = workflow.split('\n')
+  const conditions = workflowLines.map((line, index) => ({ line, index })).filter(({ line }) => /^\s*if\s*:/.test(line))
+  assert.ok(conditions.every(({ line, index }) => /^\s{8}if:\s*always\(\)\s*$/.test(line) ||
+    /^\s{4}if:\s*always\(\)\s*$/.test(line) ||
+    (line === "        if: always() && steps.stage3.outcome == 'success'" &&
+      workflowLines[index - 1] === '      - name: Preserve local red-team evidence')), 'Conditional verification bypass')
   for (const job of ['python-contracts-and-eval:', 'frontend-e2e:', 'publish-ci-summary:']) assert.equal(workflow.split('\n').filter(line => line === `  ${job}`).length, 1, `Missing/duplicate workflow job ${job}`)
   const runLines = []
   let inRun = false
