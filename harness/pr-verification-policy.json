@@ -5,6 +5,15 @@
   "projects": {
     "chromium": [
       {
+        "id": "DASH-012",
+        "file": "tests/dashboard-flows.spec.ts",
+        "titles": [
+          "Dashboard multi-view showcase flows",
+          "overview renders commit-matched summary metrics and pass, fail, and pending checks"
+        ],
+        "min_expects": 7
+      },
+      {
         "id": "DASH-010",
         "file": "tests/dashboard-flows.spec.ts",
         "titles": [
@@ -21,15 +30,6 @@
           "GitHub rate limit leaves recorded campaign and evaluation views available"
         ],
         "min_expects": 3
-      },
-      {
-        "id": "DASH-012",
-        "file": "tests/dashboard-flows.spec.ts",
-        "titles": [
-          "Dashboard multi-view showcase flows",
-          "overview renders commit-matched summary metrics and pass, fail, and pending checks"
-        ],
-        "min_expects": 7
       },
       {
         "id": "DASH-004",
