@@ -113,6 +113,8 @@ function CampaignList() {
         </div>
       </section>
 
+      <TestHistoryView embedded />
+
       <section className="panel eval-teaser" aria-labelledby="eval-overview">
         <div>
           <h2 id="eval-overview">Investigator evaluation reports</h2>
@@ -164,8 +166,8 @@ function ProjectOverview() {
           <a className="panel overview-link" href="?view=evaluation">
             <strong>Investigator evaluation</strong><span>{evaluation.case_count}-case offline authored comparison and recorded live benchmark</span><span className="open-label">Inspect evaluation results ↗</span>
           </a>
-          <a className="panel overview-link" href="?view=test-history">
-            <strong>Test history</strong><span>Playwright test outcomes, run trends, and Allure-style stability signals</span><span className="open-label">Inspect test results ↗</span>
+          <a className="panel overview-link" href="?view=campaigns">
+            <strong>Campaigns and CI test history</strong><span>Recorded campaigns plus Playwright outcomes, run trends, and Allure-style stability signals</span><span className="open-label">Browse the campaign dashboard ↗</span>
           </a>
         </div>
       </section>

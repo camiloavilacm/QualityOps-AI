@@ -94,7 +94,7 @@ function summarizeTests(tests: HistoryTest[]) {
   })
 }
 
-export function TestHistoryView() {
+export function TestHistoryView({ embedded = false }: { embedded?: boolean }) {
   const [history, setHistory] = useState<TestHistory | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -130,11 +130,11 @@ export function TestHistoryView() {
   }, [filter, history, query, summaries])
 
   return (
-    <>
-      <a className="back" href="./">← Project overview</a>
+    <div id={embedded ? 'test-history' : undefined}>
+      {!embedded && <a className="back" href="?view=campaigns">← Campaigns and test history</a>}
       <section aria-labelledby="test-history-title">
-        <h1 id="test-history-title">Test history</h1>
-        <p className="lede">Playwright outcomes from recorded CI runs, grouped by stable test identity.</p>
+        {embedded ? <h2 id="test-history-title">CI test history</h2> : <h1 id="test-history-title">Test history</h1>}
+        <p className="lede">Playwright outcomes from recorded CI runs, grouped by stable test identity. These repository-level runs are not attributed to an individual campaign fixture.</p>
       </section>
       {loading && <section className="panel availability" aria-live="polite"><p>Loading published test history…</p></section>}
       {error && <section className="panel availability" role="status"><h2>Test history unavailable</h2><p>{error}</p></section>}
@@ -171,6 +171,6 @@ export function TestHistoryView() {
           </section>
         </>
       )}
-    </>
+    </div>
   )
 }

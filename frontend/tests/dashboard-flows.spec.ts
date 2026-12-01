@@ -92,8 +92,9 @@ test.describe('Dashboard multi-view showcase flows', () => {
     await page.goto('/')
     await expect(page.getByRole('row').filter({ hasText: 'Dashboard status' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Generate a fresh snapshot ↗' })).toHaveAttribute('href', 'https://github.com/camiloavilacm/QualityOps-AI/actions/workflows/pages.yml')
-    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Campaigns' }).click()
+    await page.getByRole('link', { name: /Campaigns and CI test history/ }).click()
     await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'CI test history' })).toBeVisible()
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Evaluation' }).click()
     await expect(page.getByRole('heading', { name: 'Investigator Evaluation Comparison' })).toBeVisible()
   })
@@ -241,6 +242,11 @@ test.describe('Dashboard multi-view showcase flows', () => {
     await expect(page.getByRole('row').filter({ hasText: 'Search filters results' })).toHaveCount(0)
     await page.getByLabel('Search tests').fill('Search filters')
     await expect(page.getByText('No tests match this filter.')).toBeVisible()
+
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Campaigns' }).click()
+    await expect(page.getByRole('heading', { name: 'CI test history' })).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: 'Checkout page loads' })).toHaveCount(2)
+    await expect(page.getByText('These repository-level runs are not attributed to an individual campaign fixture.')).toBeVisible()
   })
 
   test('missing test history shows an explicit unavailable state', async ({ page }) => {
