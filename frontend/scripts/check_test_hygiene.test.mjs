@@ -175,6 +175,23 @@ test('workflow bypass and missing required commands rejected', () => {
   assert.throws(() => checkConfiguration(config, pkg, workflow.replace('frontend-e2e:', 'frontend-e2e:\n    if: false')), /Conditional verification bypass/)
   assert.throws(() => checkConfiguration(config, { ...pkg, scripts: { ...pkg.scripts, 'test:e2e': 'playwright test || true' } }, workflow), /Changed required script/)
 })
+test('main-only history condition is scoped to the two exact export and retention steps', () => {
+  const condition = "        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}"
+  const historySteps = `${workflow}\n      - name: Export sanitized main-branch test outcomes\n${condition}\n      - name: Preserve sanitized main-branch test history\n${condition}\n`
+  assert.doesNotThrow(() => checkConfiguration(config, pkg, historySteps))
+
+  const conditionalVerifier = workflow.replace(
+    '      - name: Run cumulative Linux amd64 Stage 3 verification',
+    `      - name: Run cumulative Linux amd64 Stage 3 verification\n${condition}`,
+  )
+  assert.throws(() => checkConfiguration(config, pkg, conditionalVerifier), /Conditional verification bypass/)
+
+  const renamedHistoryStep = historySteps.replace(
+    '      - name: Export sanitized main-branch test outcomes',
+    '      - name: Run required verification',
+  )
+  assert.throws(() => checkConfiguration(config, pkg, renamedHistoryStep), /Conditional verification bypass/)
+})
 test('read-only WebMCP evaluation permits bounded observations', () => {
   assert.equal(checkReadOnlyEvaluation('async () => ({tools: await document.modelContext.getTools(), dom: document.querySelector("main").textContent, url: location.href, stored: localStorage.getItem("fixture")})'), true)
 })

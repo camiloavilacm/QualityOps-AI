@@ -24,9 +24,9 @@ npm run dev -- --port 4173
 
 The token is used only by the Node generator and is not bundled into browser assets. Use **Generate a fresh snapshot** in the dashboard to open the manual Pages workflow; updating the public snapshot requires a maintainer to run that workflow.
 
-## Allure-derived test history
+## Playwright test history and Allure-style trends
 
-Open `/?view=test-history` to inspect historical outcomes from the regular Chromium and WebMCP Playwright projects. The static `public/test-history.json` dataset is built from retained Allure results and includes run/commit metadata, aggregate counts, stable test IDs, outcomes, durations, retry counts, and explicit attempt outcomes. The report records its history window (up to 90 days) and the number of included runs whose per-test artifact was no longer retained.
+Open `/?view=test-history` to inspect historical outcomes from the regular Chromium and WebMCP Playwright projects. CI builds the static `public/test-history.json` dataset from sanitized Playwright JSON and retained Stage 4 artifacts. It includes run/commit metadata, aggregate counts, stable test IDs, outcomes, durations, retry counts, and explicit attempt outcomes. The report records its history window (up to 90 days) and how many workflow runs were omitted because their per-test artifact was unavailable. The dashboard calculates Allure-style stability signals; it does not publish or embed native Allure HTML.
 
 The browser reads this same-origin snapshot only; it makes no GitHub API calls. Published test data is allowlisted metadata only. It excludes failure messages, stack traces, attachments, traces, logs, and fixture contents. When a project's report is unavailable, its contracted tests are marked `missing` and the run is `incomplete`; missing results are never treated as passes. A possible flaky signal requires a pass/failure change across recorded runs or explicit differing attempt outcomes within a retry. Retry counts by themselves do not establish flakiness.
 

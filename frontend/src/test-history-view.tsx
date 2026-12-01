@@ -134,7 +134,7 @@ export function TestHistoryView() {
       <a className="back" href="./">← Project overview</a>
       <section aria-labelledby="test-history-title">
         <h1 id="test-history-title">Test history</h1>
-        <p className="lede">Allure-derived outcomes from recorded CI runs, grouped by stable test identity.</p>
+        <p className="lede">Playwright outcomes from recorded CI runs, grouped by stable test identity.</p>
       </section>
       {loading && <section className="panel availability" aria-live="polite"><p>Loading published test history…</p></section>}
       {error && <section className="panel availability" role="status"><h2>Test history unavailable</h2><p>{error}</p></section>}
@@ -145,11 +145,11 @@ export function TestHistoryView() {
             <div className="panel"><span>Test identities</span><strong>{summaries.length}</strong></div>
             <div className="panel"><span>Possible flaky signals</span><strong>{unstableCount}</strong><small>Pass and failure observed across runs or retries</small></div>
           </section>
-          <p className="history-note">A variable outcome is a possible flakiness signal, not proof: runs can differ by commit or environment. Retry counts are shown, but retries alone do not prove a flaky result.</p>
+          <p className="history-note">Allure-style stability signals show possible flakiness, not proof: runs can differ by commit or environment. Retry counts are shown, but retries alone do not prove a flaky result.</p>
           {(history.history_window_days !== undefined || history.runs_without_history_artifacts !== undefined) && (
             <p className="history-note" role="note">
               {history.history_window_days !== undefined ? `History window: ${history.history_window_days} days.` : ''}{' '}
-              {history.runs_without_history_artifacts !== undefined ? `${history.runs_without_history_artifacts} included run${history.runs_without_history_artifacts === 1 ? '' : 's'} had no retained per-test artifact; missing coverage is shown explicitly where expected.` : ''}
+              {history.runs_without_history_artifacts !== undefined ? `${history.runs_without_history_artifacts} workflow run${history.runs_without_history_artifacts === 1 ? ' was' : 's were'} omitted because per-test artifacts were unavailable.` : ''}
             </p>
           )}
           <section className="panel checks-panel" aria-labelledby="run-trends-title">

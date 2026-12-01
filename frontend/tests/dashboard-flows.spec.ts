@@ -229,7 +229,7 @@ test.describe('Dashboard multi-view showcase flows', () => {
 
     await page.goto('/?view=test-history')
     await expect(page.getByRole('heading', { name: 'Test history' })).toBeVisible()
-    await expect(page.getByRole('note')).toContainText('History window: 90 days. 1 included run had no retained per-test artifact')
+    await expect(page.getByRole('note')).toContainText('History window: 90 days. 1 workflow run was omitted because per-test artifacts were unavailable.')
     await expect(page.getByText('Possible flaky signals').locator('..')).toContainText('2')
     await expect(page.getByRole('img', { name: '2 passed, 1 failed, 0 skipped, 1 missing coverage' })).toBeVisible()
     await expect(page.getByRole('row').filter({ hasText: 'Checkout page loads' })).toHaveCount(2)

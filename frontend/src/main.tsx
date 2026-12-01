@@ -165,7 +165,7 @@ function ProjectOverview() {
             <strong>Investigator evaluation</strong><span>{evaluation.case_count}-case offline authored comparison and recorded live benchmark</span><span className="open-label">Inspect evaluation results ↗</span>
           </a>
           <a className="panel overview-link" href="?view=test-history">
-            <strong>Test history</strong><span>Allure-derived test outcomes, run trends, and variable test results</span><span className="open-label">Inspect test results ↗</span>
+            <strong>Test history</strong><span>Playwright test outcomes, run trends, and Allure-style stability signals</span><span className="open-label">Inspect test results ↗</span>
           </a>
         </div>
       </section>
