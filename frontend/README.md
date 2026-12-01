@@ -30,6 +30,15 @@ Open `/?view=test-history` to inspect historical outcomes from the regular Chrom
 
 The browser reads this same-origin snapshot only; it makes no GitHub API calls. Published test data is allowlisted metadata only. It excludes failure messages, stack traces, attachments, traces, logs, and fixture contents. When a project's report is unavailable, its contracted tests are marked `missing` and the run is `incomplete`; missing results are never treated as passes. A possible flaky signal requires a pass/failure change across recorded runs or explicit differing attempt outcomes within a retry. Retry counts by themselves do not establish flakiness.
 
+To refresh the local snapshot from the repository root, use a GitHub token with read access to Actions artifacts:
+
+```sh
+GITHUB_TOKEN="$(gh auth token --hostname github.com)" GITHUB_REPOSITORY=camiloavilacm/QualityOps-AI \
+  python -B harness/collect_test_history.py --output frontend/public/test-history.json --days 90
+```
+
+The token is used only by the collector process; it is not saved in the snapshot or bundled into browser assets.
+
 ## Verify Exports & Run E2E Tests
 
 From the repository root:
