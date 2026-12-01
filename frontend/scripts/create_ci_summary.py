@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -34,6 +35,10 @@ def merge_test_counts() -> dict[str, int] | None:
 
 def main() -> int:
     run_id = int(os.environ["GITHUB_RUN_ID"])
+    commit_sha = os.environ.get("CI_COMMIT_SHA", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
+        print("Expected workflow commit revision was unavailable or malformed.", file=sys.stderr)
+        return 1
     started = os.environ["RUN_STARTED_AT"]
     completed = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     required_jobs = {
@@ -58,7 +63,7 @@ def main() -> int:
     # No logs, traces, test names, fixture data, or evaluation labels are copied here.
     summary = {
         "run_id": run_id,
-        "commit_sha": os.environ["GITHUB_SHA"],
+        "commit_sha": commit_sha,
         "run_started_at": started,
         "completed_at": completed,
         "duration_seconds": duration,

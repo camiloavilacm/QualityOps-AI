@@ -139,7 +139,8 @@ export function checkOrdinarySource(file, source) {
     visit(callback.body, child => {
       if (!ts.isCallExpression(child) || name(child.expression) !== 'page.route') return
       assert.equal(child.arguments.length, 2, 'Exact public API route signature required')
-      assert.ok(/^https:\/\/api\.github\.com\//.test(textLiteral(child.arguments[0]) ?? ''), 'Mock routes must target the public GitHub API')
+      const routeUrl = textLiteral(child.arguments[0]) ?? ''
+      assert.ok(/^https:\/\/api\.github\.com\//.test(routeUrl) || ['**/github-status.json', '**/test-history.json'].includes(routeUrl), 'Mock routes must target the public GitHub API or approved static snapshot')
       const handler = child.arguments[1]
       assert.ok(ts.isArrowFunction(handler) && handler.parameters.length === 1 && ts.isIdentifier(handler.parameters[0].name), 'Static route handler required')
       const routeName = handler.parameters[0].name.text
@@ -228,7 +229,8 @@ export function checkOrdinarySource(file, source) {
       if (path === 'test' || path === 'expect' || path === 'expect.poll') return
       if (path === 'page.route') {
         assert.equal(node.arguments.length, 2)
-        assert.ok(/^https:\/\/api\.github\.com\//.test(textLiteral(node.arguments[0]) ?? ''))
+        const routeUrl = textLiteral(node.arguments[0]) ?? ''
+        assert.ok(/^https:\/\/api\.github\.com\//.test(routeUrl) || ['**/github-status.json', '**/test-history.json'].includes(routeUrl))
         assert.ok(ts.isArrowFunction(node.arguments[1]) && node.arguments[1].parameters.length === 1)
         return
       }
@@ -347,10 +349,19 @@ export function checkConfiguration(source, packageValue, workflow) {
   // Required checks cannot be conditionally skipped; only artifact collection may run after failure.
   const workflowLines = workflow.split('\n')
   const conditions = workflowLines.map((line, index) => ({ line, index })).filter(({ line }) => /^\s*if\s*:/.test(line))
+  const allowedMainHistoryStepNames = new Set([
+    '      - name: Export sanitized main-branch test outcomes',
+    '      - name: Preserve sanitized main-branch test history',
+  ])
+  for (const stepName of allowedMainHistoryStepNames) {
+    assert.ok(workflowLines.filter(line => line === stepName).length <= 1, 'Duplicate main-branch history step')
+  }
   assert.ok(conditions.every(({ line, index }) => /^\s{8}if:\s*always\(\)\s*$/.test(line) ||
     /^\s{4}if:\s*always\(\)\s*$/.test(line) ||
     (line === "        if: always() && steps.stage3.outcome == 'success'" &&
-      workflowLines[index - 1] === '      - name: Preserve local red-team evidence')), 'Conditional verification bypass')
+      workflowLines[index - 1] === '      - name: Preserve local red-team evidence') ||
+    (line === "        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}" &&
+      allowedMainHistoryStepNames.has(workflowLines[index - 1]))), 'Conditional verification bypass')
   for (const job of ['python-contracts-and-eval:', 'frontend-e2e:', 'publish-ci-summary:']) assert.equal(workflow.split('\n').filter(line => line === `  ${job}`).length, 1, `Missing/duplicate workflow job ${job}`)
   const runLines = []
   let inRun = false
@@ -361,7 +372,7 @@ export function checkConfiguration(source, packageValue, workflow) {
     else if (line.trim() && !/^ {10}/.test(line)) inRun = false
   }
   for (const command of ['backend.ingestion.test_importer backend.gate.test_gate', 'backend.investigator.test_investigator backend.investigator.test_retrieval', 'discover -s evaluators -p test_evaluate.py', 'tests/test_vertical_slice.py', 'frontend/scripts/export_mixed.py --check', 'frontend/scripts/export_showcase.py --check', 'harness/run_pr_verification.mjs']) assert.ok(runLines.some(line => /^(?:python|node)\s/.test(line) && line.includes(command)), `Missing workflow command ${command}`)
-  for (const [key, expected] of Object.entries({ pw: 'playwright', typecheck: 'tsc --noEmit', 'test:e2e': 'playwright test --project=chromium', 'test:guard': 'node scripts/test_guard_fixture.mjs --report artifacts/guard/report.json', 'test:webmcp-lifecycle': 'node scripts/test_webmcp_lifecycle.mjs --report artifacts/webmcp-lifecycle/report.json', 'test:webmcp': 'playwright test --project=chromium-webmcp', build: 'tsc --noEmit && vite build --base=./', 'check:hygiene': 'node scripts/check_test_hygiene.mjs', 'test:hygiene': 'node --test scripts/check_test_hygiene.test.mjs', 'test:canary': 'node scripts/check_canary_regression.mjs' })) assert.equal(packageValue.scripts[key], expected, `Changed required script ${key}`)
+  for (const [key, expected] of Object.entries({ pw: 'playwright', typecheck: 'tsc --noEmit', 'test:e2e': 'playwright test --project=chromium', 'test:guard': 'node scripts/test_guard_fixture.mjs --report artifacts/guard/report.json', 'test:webmcp-lifecycle': 'node scripts/test_webmcp_lifecycle.mjs --report artifacts/webmcp-lifecycle/report.json', 'test:webmcp': 'playwright test --project=chromium-webmcp', build: 'tsc --noEmit && vite build --base=./', 'check:hygiene': 'node scripts/check_test_hygiene.mjs', 'test:hygiene': 'node --test scripts/check_test_hygiene.test.mjs', 'test:canary': 'node scripts/check_canary_regression.mjs', 'status:snapshot': 'node scripts/generate-github-status.mjs' })) assert.equal(packageValue.scripts[key], expected, `Changed required script ${key}`)
   assert.ok(!/(?:\|\|\s*(?:true|echo)|--pass-with-no-tests|--retries[= ]+[1-9])/.test(JSON.stringify(packageValue.scripts)), 'Package bypass')
   return true
 }

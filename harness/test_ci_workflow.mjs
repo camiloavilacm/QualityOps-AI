@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { validateWorkflow } from './check_ci_workflow.mjs'
+import { validatePagesWorkflow, validateWorkflow } from './check_ci_workflow.mjs'
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const workflow = await readFile(resolve(root, '.github/workflows/ci.yml'), 'utf8')
+const pagesWorkflow = await readFile(resolve(root, '.github/workflows/pages.yml'), 'utf8')
 const dependabot = await readFile(resolve(root, '.github/dependabot.yml'), 'utf8')
 
 function replaceCheckoutPinWithMutableTag(value) {
@@ -18,6 +19,16 @@ function replaceCheckoutPinWithMutableTag(value) {
 test('current offline workflow meets Stage 4 structure and pin policy', () => {
   assert.equal(validateWorkflow(workflow, dependabot).result, 'PASS')
 })
+
+test('Pages workflow collects sanitized history with read-only build permissions', () => {
+  assert.equal(validatePagesWorkflow(pagesWorkflow).result, 'PASS')
+})
+
+for (const [label, mutate] of [
+  ['history collection without actions read', value => value.replace('      actions: read\n', '')],
+  ['history collection on a non-main ref', value => value.replace("    if: github.ref == 'refs/heads/main'", "    if: github.ref == 'refs/heads/feature'")],
+  ['repository write permission in the build job', value => value.replace('      contents: read', '      contents: write')],
+]) test(`Pages policy rejects ${label}`, () => assert.throws(() => validatePagesWorkflow(mutate(pagesWorkflow))))
 
 for (const [label, mutate] of [
   ['mutable action tag', replaceCheckoutPinWithMutableTag],

@@ -36,6 +36,14 @@ test('fixture callbacks require arrow syntax', () => {
   const source = "import {test, expect} from './fixtures/dashboard'; test('function callback', function ({page}) { expect(page).toBeTruthy() })"
   assert.throws(() => checkOrdinarySource('function-callback.spec.ts', source), /Only direct arrow callbacks are permitted/)
 })
+test('ordinary tests may mock only the published static test history snapshot', () => {
+  const source = "import {test, expect} from './fixtures/dashboard'; test('history', async ({page})=>{ await page.route('**/test-history.json', async snapshotRoute=>snapshotRoute.fulfill({json:{}})) })"
+  assert.equal(checkOrdinarySource('history.spec.ts', source).length, 1)
+})
+test('ordinary tests cannot mock unapproved same-origin files', () => {
+  const source = "import {test, expect} from './fixtures/dashboard'; test('private file', async ({page})=>{ await page.route('**/private-data.json', async snapshotRoute=>snapshotRoute.fulfill({json:{}})) })"
+  assert.throws(() => checkOrdinarySource('private.spec.ts', source), /approved static snapshot/)
+})
 test('validated hook fixtures receive their own locator scope', () => {
   const source = ordinary + "\ntest.beforeEach(async ({page}) => { await page.goto('/') })\n"
   assert.equal(checkOrdinarySource('hook.spec.ts', source).length, 1)
@@ -166,6 +174,28 @@ test('workflow bypass and missing required commands rejected', () => {
   assert.throws(() => checkConfiguration(config, pkg, workflow.replaceAll('node harness/run_pr_verification.mjs', '# node harness/run_pr_verification.mjs')), /Missing workflow command/)
   assert.throws(() => checkConfiguration(config, pkg, workflow.replace('frontend-e2e:', 'frontend-e2e:\n    if: false')), /Conditional verification bypass/)
   assert.throws(() => checkConfiguration(config, { ...pkg, scripts: { ...pkg.scripts, 'test:e2e': 'playwright test || true' } }, workflow), /Changed required script/)
+})
+test('main-only history condition is scoped to the two exact export and retention steps', () => {
+  const condition = "        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}"
+  const exportStep = '      - name: Export sanitized main-branch test outcomes'
+  const preserveStep = '      - name: Preserve sanitized main-branch test history'
+  const integratedWorkflow = [exportStep, preserveStep].every(name => workflow.split('\n').includes(name))
+    ? workflow
+    : `${workflow}\n${[exportStep, preserveStep].filter(name => !workflow.split('\n').includes(name)).map(name => `${name}\n${condition}`).join('\n')}\n`
+  assert.doesNotThrow(() => checkConfiguration(config, pkg, integratedWorkflow))
+
+  const historyCondition = `${exportStep}\n${condition}`
+  const conditionalVerifier = integratedWorkflow.replace(historyCondition, exportStep).replace(
+    '      - name: Run cumulative Linux amd64 Stage 3 verification',
+    `      - name: Run cumulative Linux amd64 Stage 3 verification\n${condition}`,
+  )
+  assert.throws(() => checkConfiguration(config, pkg, conditionalVerifier), /Conditional verification bypass/)
+
+  const renamedHistoryStep = integratedWorkflow.replace(
+    exportStep,
+    '      - name: Export history with a changed step name',
+  )
+  assert.throws(() => checkConfiguration(config, pkg, renamedHistoryStep), /Conditional verification bypass/)
 })
 test('read-only WebMCP evaluation permits bounded observations', () => {
   assert.equal(checkReadOnlyEvaluation('async () => ({tools: await document.modelContext.getTools(), dom: document.querySelector("main").textContent, url: location.href, stored: localStorage.getItem("fixture")})'), true)

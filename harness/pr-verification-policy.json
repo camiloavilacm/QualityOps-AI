@@ -1,7 +1,7 @@
 {
-  "version": "stage4-1",
+  "version": "stage4-2",
   "source_revision": "4cfe008bb6156d670504f50241adbb399f9dbd85",
-  "acceptance": "Stage 2 verifier baseline; assertions and canary independently checked against this policy.",
+  "acceptance": "Stage 4-2 dashboard history inventory; test identities and assertion minima are independently reviewed, and DASH-003 preserves both gate reasons.",
   "projects": {
     "chromium": [
       {
@@ -18,7 +18,7 @@
         "file": "tests/dashboard-flows.spec.ts",
         "titles": [
           "Dashboard multi-view showcase flows",
-          "overview loads public PR checks and refreshes status manually"
+          "overview loads public PR snapshot and reloads it manually"
         ],
         "min_expects": 6
       },
@@ -27,9 +27,27 @@
         "file": "tests/dashboard-flows.spec.ts",
         "titles": [
           "Dashboard multi-view showcase flows",
-          "GitHub rate limit leaves recorded campaign and evaluation views available"
+          "published status snapshot avoids GitHub API rate limits and recorded views remain available"
         ],
         "min_expects": 3
+      },
+      {
+        "id": "DASH-013",
+        "file": "tests/dashboard-flows.spec.ts",
+        "titles": [
+          "Dashboard multi-view showcase flows",
+          "local dev HTML fallback shows snapshot setup and keeps recorded views available"
+        ],
+        "min_expects": 5
+      },
+      {
+        "id": "DASH-014",
+        "file": "tests/dashboard-flows.spec.ts",
+        "titles": [
+          "Dashboard multi-view showcase flows",
+          "missing status JSON 404 shows snapshot setup and keeps recorded views available"
+        ],
+        "min_expects": 4
       },
       {
         "id": "DASH-004",
@@ -102,6 +120,24 @@
           "seed"
         ],
         "min_expects": 3
+      },
+      {
+        "id": "DASH-015",
+        "file": "tests/dashboard-flows.spec.ts",
+        "titles": [
+          "Dashboard multi-view showcase flows",
+          "test history shows per-run outcomes and flags only status changes across runs"
+        ],
+        "min_expects": 10
+      },
+      {
+        "id": "DASH-016",
+        "file": "tests/dashboard-flows.spec.ts",
+        "titles": [
+          "Dashboard multi-view showcase flows",
+          "missing test history shows an explicit unavailable state"
+        ],
+        "min_expects": 2
       }
     ],
     "chromium-guard-meta": [
@@ -214,19 +250,25 @@
       {
         "id": "MCP-001",
         "file": "tests/webmcp.spec.ts",
-        "titles": ["MCP-001 discovers exact native and adapter read-only tool contracts after initialization"],
+        "titles": [
+          "MCP-001 discovers exact native and adapter read-only tool contracts after initialization"
+        ],
         "min_expects": 15
       },
       {
         "id": "MCP-002",
         "file": "tests/webmcp.spec.ts",
-        "titles": ["MCP-002 preserves the displayed mixed campaign and rejects invalid summary arguments without state changes"],
+        "titles": [
+          "MCP-002 preserves the displayed mixed campaign and rejects invalid summary arguments without state changes"
+        ],
         "min_expects": 24
       },
       {
         "id": "MCP-003",
         "file": "tests/webmcp.spec.ts",
-        "titles": ["MCP-003 returns only the authored zero-live-trial evaluation and preserves observed state"],
+        "titles": [
+          "MCP-003 returns only the authored zero-live-trial evaluation and preserves observed state"
+        ],
         "min_expects": 27
       }
     ]

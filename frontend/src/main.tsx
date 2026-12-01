@@ -4,7 +4,9 @@ import liveEval from './live-evaluation.json'
 import showcase from './showcase-export.json'
 import './styles.css'
 import { initializeDashboardTools } from './webmcp'
-import { fetchGitHubStatus, GitHubStatusError, type PullRequestStatus, type StatusSnapshot } from './github-status'
+import { fetchGitHubStatusSnapshot, GitHubStatusError } from './github-status-snapshot'
+import { TestHistoryView } from './test-history-view'
+import type { PullRequestStatus, StatusSnapshot } from './github-status'
 
 type GateReason = {
   code: string
@@ -111,6 +113,8 @@ function CampaignList() {
         </div>
       </section>
 
+      <TestHistoryView embedded />
+
       <section className="panel eval-teaser" aria-labelledby="eval-overview">
         <div>
           <h2 id="eval-overview">Investigator evaluation reports</h2>
@@ -140,7 +144,7 @@ function ProjectOverview() {
     setLoading(true)
     setError(null)
     try {
-      setSnapshot(await fetchGitHubStatus())
+      setSnapshot(await fetchGitHubStatusSnapshot())
     } catch (caught) {
       setError(caught instanceof GitHubStatusError ? caught.message : 'GitHub status is unavailable. Recorded campaign and evaluation data is still available.')
     } finally {
@@ -162,20 +166,26 @@ function ProjectOverview() {
           <a className="panel overview-link" href="?view=evaluation">
             <strong>Investigator evaluation</strong><span>{evaluation.case_count}-case offline authored comparison and recorded live benchmark</span><span className="open-label">Inspect evaluation results ↗</span>
           </a>
+          <a className="panel overview-link" href="?view=campaigns">
+            <strong>Campaigns and CI test history</strong><span>Recorded campaigns plus Playwright outcomes, run trends, and Allure-style stability signals</span><span className="open-label">Browse the campaign dashboard ↗</span>
+          </a>
         </div>
       </section>
       <section className="panel checks-panel" aria-labelledby="pull-requests-heading" aria-busy={loading}>
         <div className="panel-header">
           <div>
             <h2 id="pull-requests-heading">Pull requests and CI</h2>
-            <p className="lede-sm">All open pull requests and the 10 most recently updated closed pull requests.</p>
+            <p className="lede-sm">A published snapshot of open pull requests and the 10 most recently updated closed pull requests. Browsing does not call GitHub's API.</p>
           </div>
-          <button className="refresh-button" type="button" onClick={() => void refresh()} disabled={loading}>
-            {loading ? 'Refreshing…' : 'Refresh status'}
-          </button>
+          <div className="status-actions">
+            <a href="https://github.com/camiloavilacm/QualityOps-AI/actions/workflows/pages.yml">Generate a fresh snapshot ↗</a>
+            <button className="refresh-button" type="button" onClick={() => void refresh()} disabled={loading}>
+              {loading ? 'Loading…' : 'Reload snapshot'}
+            </button>
+          </div>
         </div>
         <p className="status-meta" aria-live="polite">
-          {loading && !snapshot ? 'Loading public GitHub status…' : snapshot ? `Last fetched ${formatTimestamp(snapshot.fetchedAt)}` : 'Status has not been fetched.'}
+          {loading && !snapshot ? 'Loading published status snapshot…' : snapshot ? `Snapshot generated ${formatTimestamp(snapshot.fetchedAt)}` : 'No snapshot loaded.'}
         </p>
         {error && <p className="status-error" role="alert">{error}</p>}
         {snapshot && <PullRequestTable prs={snapshot.prs} />}
@@ -533,11 +543,14 @@ function App() {
             <a href="./" aria-current={view === null && selection === null ? 'page' : undefined}>Overview</a>
             <a href="?view=campaigns" aria-current={view === 'campaigns' || (view === null && selection !== null) ? 'page' : undefined}>Campaigns</a>
             <a href="?view=evaluation" aria-current={view === 'evaluation' ? 'page' : undefined}>Evaluation</a>
+            <a href="?view=test-history" aria-current={view === 'test-history' ? 'page' : undefined}>Test history</a>
           </nav>
         </div>
       </header>
       <main className="shell">
-        {view === 'evaluation' ? (
+        {view === 'test-history' ? (
+          <TestHistoryView />
+        ) : view === 'evaluation' ? (
           <EvaluationView />
         ) : selection === null && view === 'campaigns' ? (
           <CampaignList />

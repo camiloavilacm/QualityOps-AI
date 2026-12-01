@@ -13,7 +13,31 @@ npm run dev -- --port 4173
 
 Open `http://127.0.0.1:4173/` for the project overview, with links to recorded campaigns and the evaluation comparison (`/?view=evaluation`). Campaigns are available at `/?view=campaigns`.
 
-The overview's **Refresh status** button reads public GitHub pull requests and checks on demand. CI publishes the `qualityops-ci-summary` artifact with sanitized run metadata, job results, and aggregate Python `unittest`, Node `node:test`, and Playwright test case counts. Counts include cases reported by those runners. One-off validation checks remain represented by job status. The summary excludes test names, logs, and fixture contents.
+The overview loads PRs, checks, and CI test counts from the static `public/github-status.json` snapshot. Browsing the dashboard does not call GitHub's API, so visitors do not consume the anonymous REST quota. The manually triggered Pages workflow generates a new snapshot with a read-only `GITHUB_TOKEN` whenever it deploys. CI publishes the `qualityops-ci-summary` artifact with sanitized run metadata, job results, and aggregate Python `unittest`, Node `node:test`, and Playwright test case counts. Counts include cases reported by those runners. One-off validation checks remain represented by job status. The summary excludes test names, logs, and fixture contents.
+
+For local PR status, set `GITHUB_TOKEN` to a read-only token with Actions, Checks, and Pull requests read access, then run:
+
+```sh
+GITHUB_TOKEN="$(gh auth token)" npm run status:snapshot
+npm run dev -- --port 4173
+```
+
+The token is used only by the Node generator and is not bundled into browser assets. Use **Generate a fresh snapshot** in the dashboard to open the manual Pages workflow; updating the public snapshot requires a maintainer to run that workflow.
+
+## Playwright test history and Allure-style trends
+
+The campaign dashboard at `/?view=campaigns` includes historical outcomes from the regular Chromium and WebMCP Playwright projects alongside the recorded campaign cards. The standalone `/?view=test-history` route remains available. CI builds the static `public/test-history.json` dataset from sanitized Playwright JSON and retained Stage 4 artifacts. It includes run/commit metadata, aggregate counts, stable test IDs, outcomes, durations, retry counts, and explicit attempt outcomes. The report records its history window (up to 90 days) and how many workflow runs were omitted because their per-test artifact was unavailable. The dashboard calculates Allure-style stability signals; it does not publish or embed native Allure HTML. These are repository-level CI runs and are not linked to individual campaign fixtures.
+
+The browser reads this same-origin snapshot only; it makes no GitHub API calls. Published test data is allowlisted metadata only. It excludes failure messages, stack traces, attachments, traces, logs, and fixture contents. When a project's report is unavailable, its contracted tests are marked `missing` and the run is `incomplete`; missing results are never treated as passes. A possible flaky signal requires a pass/failure change across recorded runs or explicit differing attempt outcomes within a retry. Retry counts by themselves do not establish flakiness.
+
+To refresh the local snapshot from the repository root, use a GitHub token with read access to Actions artifacts:
+
+```sh
+GITHUB_TOKEN="$(gh auth token --hostname github.com)" GITHUB_REPOSITORY=camiloavilacm/QualityOps-AI \
+  python -B harness/collect_test_history.py --output frontend/public/test-history.json --days 90
+```
+
+The token is used only by the collector process; it is not saved in the snapshot or bundled into browser assets.
 
 ## Verify Exports & Run E2E Tests
 

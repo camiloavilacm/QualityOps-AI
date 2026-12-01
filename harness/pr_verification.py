@@ -297,7 +297,7 @@ def export_files(root, commit, target):
                 "harness/test_red_team_matrix.mjs", "harness/test_ci_workflow.mjs",
                 "harness/prepare_r7_variant.mjs", "harness/test_r7_variant.mjs",
                 "harness/check_webmcp_bundle.mjs",
-                ".github/workflows/ci.yml", ".github/dependabot.yml").split(b"\0")
+                ".github/workflows/ci.yml", ".github/workflows/pages.yml", ".github/dependabot.yml").split(b"\0")
     for row in filter(None, files):
         header, raw_name = row.split(b"\t", 1)
         mode, kind, blob = header.split()
@@ -306,7 +306,7 @@ def export_files(root, commit, target):
             raise Blocked("source export requires ordinary files")
         # .npmrc, .env and other hidden configuration are never build inputs.
         if any(part.startswith(".") for part in Path(name).parts) and name not in {
-                ".github/workflows/ci.yml", ".github/dependabot.yml"}:
+                ".github/workflows/ci.yml", ".github/workflows/pages.yml", ".github/dependabot.yml"}:
             continue
         if any(part in {"node_modules", "dist", "artifacts", "test-results", "playwright-report"}
                for part in Path(name).parts):
@@ -460,6 +460,7 @@ def main():
                      "harness/test_red_team_matrix.mjs", "harness/prepare_r7_variant.mjs",
                      "harness/test_r7_variant.mjs",
                      "harness/pr-verification-policy.json", "harness/container/runtime-policy.json",
+                     ".github/workflows/pages.yml",
                      "harness/oracles/authored-evaluation-v1.json"]:
             try:
                 recorded = git(ROOT, "show", args.verifier_revision + ":" + file)
@@ -482,7 +483,7 @@ def main():
                 counted_python_test("vertical-slice", "-v", "tests/test_vertical_slice.py"),
                 ["python3", "-B", "frontend/scripts/export_mixed.py", "--check"],
                 ["python3", "-B", "frontend/scripts/export_showcase.py", "--check"],
-                ["ruby", "-e", "require 'yaml'; YAML.parse_file('.github/workflows/ci.yml'); YAML.parse_file('.github/dependabot.yml')"],
+                ["ruby", "-e", "require 'yaml'; YAML.parse_file('.github/workflows/ci.yml'); YAML.parse_file('.github/workflows/pages.yml'); YAML.parse_file('.github/dependabot.yml')"],
             ]
             for command in stage3_commands:
                 run(command)
