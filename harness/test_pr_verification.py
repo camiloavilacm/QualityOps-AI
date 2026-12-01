@@ -384,12 +384,13 @@ class ScopeTests(unittest.TestCase):
     def test_export_has_no_private_files_or_dot_config(self):
         for name in ('evaluators/ground_truth/answer', 'frontend/.env', 'frontend/src/main.tsx',
                      'harness/oracles/authored-evaluation-v1.json', 'harness/check_webmcp_report.mjs',
-                     'harness/check_webmcp_bundle.mjs'):
+                     'harness/check_webmcp_bundle.mjs', '.github/workflows/pages.yml'):
             path = self.root / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text('fixture')
         commit = self.commit()
         export = self.root / 'export'; export.mkdir()
         export_files(self.root, commit, export)
         self.assertTrue((export / 'frontend/src/main.tsx').exists())
+        self.assertTrue((export / '.github/workflows/pages.yml').exists())
         self.assertFalse((export / 'frontend/.env').exists())
         self.assertFalse((export / 'evaluators').exists())
         self.assertFalse((export / 'harness/oracles/authored-evaluation-v1.json').exists())
