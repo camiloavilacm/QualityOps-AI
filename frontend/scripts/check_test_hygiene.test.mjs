@@ -36,6 +36,14 @@ test('fixture callbacks require arrow syntax', () => {
   const source = "import {test, expect} from './fixtures/dashboard'; test('function callback', function ({page}) { expect(page).toBeTruthy() })"
   assert.throws(() => checkOrdinarySource('function-callback.spec.ts', source), /Only direct arrow callbacks are permitted/)
 })
+test('ordinary tests may mock only the published static test history snapshot', () => {
+  const source = "import {test, expect} from './fixtures/dashboard'; test('history', async ({page})=>{ await page.route('**/test-history.json', async snapshotRoute=>snapshotRoute.fulfill({json:{}})) })"
+  assert.equal(checkOrdinarySource('history.spec.ts', source).length, 1)
+})
+test('ordinary tests cannot mock unapproved same-origin files', () => {
+  const source = "import {test, expect} from './fixtures/dashboard'; test('private file', async ({page})=>{ await page.route('**/private-data.json', async snapshotRoute=>snapshotRoute.fulfill({json:{}})) })"
+  assert.throws(() => checkOrdinarySource('private.spec.ts', source), /approved static snapshot/)
+})
 test('validated hook fixtures receive their own locator scope', () => {
   const source = ordinary + "\ntest.beforeEach(async ({page}) => { await page.goto('/') })\n"
   assert.equal(checkOrdinarySource('hook.spec.ts', source).length, 1)

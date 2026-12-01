@@ -140,7 +140,7 @@ export function checkOrdinarySource(file, source) {
       if (!ts.isCallExpression(child) || name(child.expression) !== 'page.route') return
       assert.equal(child.arguments.length, 2, 'Exact public API route signature required')
       const routeUrl = textLiteral(child.arguments[0]) ?? ''
-      assert.ok(/^https:\/\/api\.github\.com\//.test(routeUrl) || routeUrl === '**/github-status.json', 'Mock routes must target the public GitHub API or static status snapshot')
+      assert.ok(/^https:\/\/api\.github\.com\//.test(routeUrl) || ['**/github-status.json', '**/test-history.json'].includes(routeUrl), 'Mock routes must target the public GitHub API or approved static snapshot')
       const handler = child.arguments[1]
       assert.ok(ts.isArrowFunction(handler) && handler.parameters.length === 1 && ts.isIdentifier(handler.parameters[0].name), 'Static route handler required')
       const routeName = handler.parameters[0].name.text
@@ -230,7 +230,7 @@ export function checkOrdinarySource(file, source) {
       if (path === 'page.route') {
         assert.equal(node.arguments.length, 2)
         const routeUrl = textLiteral(node.arguments[0]) ?? ''
-        assert.ok(/^https:\/\/api\.github\.com\//.test(routeUrl) || routeUrl === '**/github-status.json')
+        assert.ok(/^https:\/\/api\.github\.com\//.test(routeUrl) || ['**/github-status.json', '**/test-history.json'].includes(routeUrl))
         assert.ok(ts.isArrowFunction(node.arguments[1]) && node.arguments[1].parameters.length === 1)
         return
       }

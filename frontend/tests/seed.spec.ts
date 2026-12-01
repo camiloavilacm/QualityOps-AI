@@ -5,7 +5,7 @@ test.describe('Test group', () => {
     await page.route('**/github-status.json', async statusRoute => await statusRoute.fulfill({ json: { fetchedAt: '2026-11-30T12:00:00Z', prs: [] } }))
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Project overview' })).toBeVisible()
-    await expect(page.locator('.overview-link')).toHaveCount(2)
+    await expect(page.locator('.overview-link')).toHaveCount(3)
     await expect(page.getByRole('button', { name: 'Reload snapshot' })).toBeVisible()
   })
 })

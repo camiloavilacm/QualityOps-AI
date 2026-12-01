@@ -5,6 +5,7 @@ import showcase from './showcase-export.json'
 import './styles.css'
 import { initializeDashboardTools } from './webmcp'
 import { fetchGitHubStatusSnapshot, GitHubStatusError } from './github-status-snapshot'
+import { TestHistoryView } from './test-history-view'
 import type { PullRequestStatus, StatusSnapshot } from './github-status'
 
 type GateReason = {
@@ -162,6 +163,9 @@ function ProjectOverview() {
           </a>
           <a className="panel overview-link" href="?view=evaluation">
             <strong>Investigator evaluation</strong><span>{evaluation.case_count}-case offline authored comparison and recorded live benchmark</span><span className="open-label">Inspect evaluation results ↗</span>
+          </a>
+          <a className="panel overview-link" href="?view=test-history">
+            <strong>Test history</strong><span>Allure-derived test outcomes, run trends, and variable test results</span><span className="open-label">Inspect test results ↗</span>
           </a>
         </div>
       </section>
@@ -537,11 +541,14 @@ function App() {
             <a href="./" aria-current={view === null && selection === null ? 'page' : undefined}>Overview</a>
             <a href="?view=campaigns" aria-current={view === 'campaigns' || (view === null && selection !== null) ? 'page' : undefined}>Campaigns</a>
             <a href="?view=evaluation" aria-current={view === 'evaluation' ? 'page' : undefined}>Evaluation</a>
+            <a href="?view=test-history" aria-current={view === 'test-history' ? 'page' : undefined}>Test history</a>
           </nav>
         </div>
       </header>
       <main className="shell">
-        {view === 'evaluation' ? (
+        {view === 'test-history' ? (
+          <TestHistoryView />
+        ) : view === 'evaluation' ? (
           <EvaluationView />
         ) : selection === null && view === 'campaigns' ? (
           <CampaignList />

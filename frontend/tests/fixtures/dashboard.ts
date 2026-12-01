@@ -7,7 +7,7 @@ export const test = base.extend<{ guardErrors: void }>({
     let overflow = false
     const add = (code: string) => { if (codes.length < 32) codes.push(code); else overflow = true }
     const origin = baseURL ? new URL(baseURL).origin : undefined
-    const statusSnapshotUrl = baseURL ? new URL('github-status.json', baseURL).href : undefined
+    const optionalSnapshotUrls = new Set(baseURL ? [new URL('github-status.json', baseURL).href, new URL('test-history.json', baseURL).href] : [])
     const expectedMissingSnapshots = new Set<string>()
     let sequence = 0
     const starts = new Map<Request, number>()
@@ -22,9 +22,9 @@ export const test = base.extend<{ guardErrors: void }>({
     const request = (item: Request) => { if (item.isNavigationRequest()) starts.set(item, ++sequence) }
     const response = (item: import('@playwright/test').Response) => {
       const parsedUrl = new URL(item.url())
-      const missingStatusSnapshot = item.url() === statusSnapshotUrl && item.status() === 404
-      if (missingStatusSnapshot) expectedMissingSnapshots.add(item.url())
-      if (origin && parsedUrl.origin === origin && item.status() >= 400 && !missingStatusSnapshot) add(`HTTP_${item.status()}`)
+      const missingOptionalSnapshot = optionalSnapshotUrls.has(item.url()) && item.status() === 404
+      if (missingOptionalSnapshot) expectedMissingSnapshots.add(item.url())
+      if (origin && parsedUrl.origin === origin && item.status() >= 400 && !missingOptionalSnapshot) add(`HTTP_${item.status()}`)
       if (item.request().isNavigationRequest() && item.status() < 400) {
         committed.set(item.frame(), { sequence: ++sequence, url: item.url() })
       }

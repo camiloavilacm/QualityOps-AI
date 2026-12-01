@@ -4,7 +4,7 @@
   "assertionReview": "Reviewed actual source counts; deletion detection only, not semantic equivalence.",
   "helperFiles": [],
   "protectedSources": {
-    "tests/fixtures/dashboard.ts": "2d7bb04b210895cc316f5360205cffd07a3f5dde5cce01ca58540c3b3b6d1791",
+    "tests/fixtures/dashboard.ts": "784ebd490c5ca7ebd299573f4215a6ed4c2f3b670a6381fedc18eaff1e5df1c3",
     "tests/meta/guard-verification.spec.ts": "545ab7554758adc4be0b41381414dbe696db825fcf29f33503f6c82abc42a5c9",
     "tests/meta/webmcp-lifecycle.spec.ts": "8a95573ee9835de6c5e35e326169d382ad712ec7787cc9a519e22a9dd231f048",
     "tests/webmcp.spec.ts": "8f30ccb4b5d77bf650b85caf5bb8541a9800b1779468b10a7afeb6eaa21fe48b"
@@ -13,7 +13,7 @@
     "chromium": {
       "state": "active",
       "status": "INTRODUCED",
-      "count": 13,
+      "count": 15,
       "discovery": {
         "sha256": "83e339d6478e623d50da9ad56f6ca5fdff31e838289eabd1ef9bf442fb0a11f1",
         "zeroDiscoveryOnly": false
@@ -148,6 +148,26 @@
             "seed"
           ],
           "minExpects": 3
+        },
+        {
+          "project": "chromium",
+          "id": "DASH-015",
+          "file": "tests/dashboard-flows.spec.ts",
+          "titlePath": [
+            "Dashboard multi-view showcase flows",
+            "test history shows per-run outcomes and flags only status changes across runs"
+          ],
+          "minExpects": 10
+        },
+        {
+          "project": "chromium",
+          "id": "DASH-016",
+          "file": "tests/dashboard-flows.spec.ts",
+          "titlePath": [
+            "Dashboard multi-view showcase flows",
+            "missing test history shows an explicit unavailable state"
+          ],
+          "minExpects": 2
         }
       ]
     },

@@ -205,4 +205,48 @@ test.describe('Dashboard multi-view showcase flows', () => {
     await page.getByRole('link', { name: '← All campaigns' }).click()
     await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible()
   })
+
+  test('test history shows per-run outcomes and flags only status changes across runs', async ({ page }) => {
+    await page.route('**/test-history.json', async route => await route.fulfill({ json: {
+      schema_version: '1.0',
+      generated_at: '2026-12-01T10:00:00Z',
+      history_window_days: 90,
+      runs_without_history_artifacts: 1,
+      runs: [
+        { run_id: '1001', run_attempt: 1, commit_sha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', started_at: '2026-11-30T10:00:00Z', conclusion: 'success', counts: { passed: 3, failed: 0, skipped: 0, missing: 0, total: 3 } },
+        { run_id: '1002', run_attempt: 1, commit_sha: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', started_at: '2026-12-01T10:00:00Z', conclusion: 'incomplete', counts: { passed: 2, failed: 1, skipped: 0, missing: 1, total: 4 } },
+      ],
+      tests: [
+        { run_id: '1001', run_attempt: 1, test_id: 'checkout:loads', name: 'Checkout page loads', project: 'chromium', suite: 'Checkout', status: 'passed', duration_ms: 420, retry_count: 0, attempt_statuses: ['passed'] },
+        { run_id: '1002', run_attempt: 1, test_id: 'checkout:loads', name: 'Checkout page loads', project: 'chromium', suite: 'Checkout', status: 'failed', duration_ms: 800, retry_count: 1, attempt_statuses: ['failed', 'failed'] },
+        { run_id: '1001', run_attempt: 1, test_id: 'search:filters', name: 'Search filters results', project: 'chromium', suite: 'Search', status: 'passed', duration_ms: 160, retry_count: 0, attempt_statuses: ['passed'] },
+        { run_id: '1002', run_attempt: 1, test_id: 'search:filters', name: 'Search filters results', project: 'chromium', suite: 'Search', status: 'passed', duration_ms: 170, retry_count: 0, attempt_statuses: ['passed'] },
+        { run_id: '1001', run_attempt: 1, test_id: 'login:session', name: 'Login session persists', project: 'chromium', suite: 'Login', status: 'passed', duration_ms: 520, retry_count: 1, attempt_statuses: ['failed', 'passed'] },
+        { run_id: '1002', run_attempt: 1, test_id: 'login:session', name: 'Login session persists', project: 'chromium', suite: 'Login', status: 'passed', duration_ms: 310, retry_count: 0, attempt_statuses: ['passed'] },
+        { run_id: '1002', run_attempt: 1, test_id: 'webmcp:report', name: 'WebMCP report published', project: 'chromium-webmcp', suite: 'WebMCP', status: 'missing', duration_ms: 0, retry_count: 0, attempt_statuses: [] },
+      ],
+    } }))
+
+    await page.goto('/?view=test-history')
+    await expect(page.getByRole('heading', { name: 'Test history' })).toBeVisible()
+    await expect(page.getByRole('note')).toContainText('History window: 90 days. 1 included run had no retained per-test artifact')
+    await expect(page.getByText('Possible flaky signals').locator('..')).toContainText('2')
+    await expect(page.getByRole('img', { name: '2 passed, 1 failed, 0 skipped, 1 missing coverage' })).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: 'Checkout page loads' })).toHaveCount(2)
+    await expect(page.getByRole('row').filter({ hasText: 'Checkout page loads' }).first()).toContainText('Outcomes varied across runs')
+    await expect(page.getByRole('row').filter({ hasText: 'Login session persists' }).first()).toContainText('Retry changed outcome')
+    await expect(page.getByRole('row').filter({ hasText: 'WebMCP report published' })).toContainText('Missing coverage')
+    await page.getByLabel('Show').selectOption('unstable')
+    await expect(page.getByRole('row').filter({ hasText: 'Checkout page loads' })).toHaveCount(2)
+    await expect(page.getByRole('row').filter({ hasText: 'Search filters results' })).toHaveCount(0)
+    await page.getByLabel('Search tests').fill('Search filters')
+    await expect(page.getByText('No tests match this filter.')).toBeVisible()
+  })
+
+  test('missing test history shows an explicit unavailable state', async ({ page }) => {
+    await page.route('**/test-history.json', async route => await route.fulfill({ status: 404, body: 'not published' }))
+    await page.goto('/?view=test-history')
+    await expect(page.getByRole('heading', { name: 'Test history unavailable' })).toBeVisible()
+    await expect(page.getByText('No test history has been published for this build yet.')).toBeVisible()
+  })
 })
