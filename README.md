@@ -2,6 +2,10 @@
 
 QualityOps AI ingests QA campaign evidence, computes release eligibility from versioned policy, investigates failures with a read-only AI, and grades those investigations against held-out evidence mappings. The static React and TypeScript dashboard presents recorded results from those four capabilities. [Open the live dashboard](https://camiloavilacm.github.io/QualityOps-AI/)
 
+## Demo Video
+
+[Watch the QualityOps AI demo](docs/assets/qualityops-demo.mp4).
+
 ## Two engineering decisions
 
 **Keep both reasons for blocking a release.** In the mixed campaign, execution `x` had a confirmed mandatory failure and execution `y` had no observation. A disposable dashboard change hid the missing-evidence reason while still showing `BLOCKED`. Playwright caught it on the first attempt. The reviewer accepted a locator repair for a renamed link and retained the assertion that exposed the lost reason. After the frontend setup and build below, run `npm --prefix frontend run test:e2e -- mixed-campaign.spec.ts` to check both reasons on the local dashboard. [Exercise, traces and independent verdict](https://github.com/camiloavilacm/QualityOps-AI/blob/ea54a02d24a7a0f424837cfbf55cd6b81cb8bf26/harness/playwright-review.md#current-main-replay-2026-11-26)
