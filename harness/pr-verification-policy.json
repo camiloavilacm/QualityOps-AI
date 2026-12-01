@@ -1,6 +1,6 @@
 {
   "version": "stage4-2",
-  "source_revision": "00808dd575aad92f1bbd61b853121eaec5042448",
+  "source_revision": "4cfe008bb6156d670504f50241adbb399f9dbd85",
   "acceptance": "Stage 4-2 dashboard history inventory; test identities and assertion minima are independently reviewed, and DASH-003 preserves both gate reasons.",
   "projects": {
     "chromium": [

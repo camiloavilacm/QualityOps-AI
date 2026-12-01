@@ -209,7 +209,7 @@ test.describe('Dashboard multi-view showcase flows', () => {
 
   test('test history shows per-run outcomes and flags only status changes across runs', async ({ page }) => {
     await page.route('**/test-history.json', async route => await route.fulfill({ json: {
-      schema_version: '1.0',
+      schema_version: 'qualityops-test-history/1',
       generated_at: '2026-12-01T10:00:00Z',
       history_window_days: 90,
       runs_without_history_artifacts: 1,

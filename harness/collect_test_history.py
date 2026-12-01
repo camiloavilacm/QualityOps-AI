@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "camiloavilacm/QualityOps-AI"
+PUBLIC_SCHEMA_VERSION = "qualityops-test-history/1"
 API = "https://api.github.com"
 MAX_RUNS = 300
 MAX_JSON = 5 * 1024 * 1024
@@ -292,6 +293,20 @@ def validate_history(data, expected_run):
     return {"run": run, "tests": safe_tests}
 
 
+def public_snapshot(history_runs, history_tests, history_window_days, runs_without_history_artifacts,
+                    generated_at=None):
+    if generated_at is None:
+        generated_at = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+    return {
+        "schema_version": PUBLIC_SCHEMA_VERSION,
+        "generated_at": generated_at,
+        "runs": history_runs,
+        "tests": history_tests,
+        "history_window_days": history_window_days,
+        "runs_without_history_artifacts": runs_without_history_artifacts,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, type=Path)
@@ -364,14 +379,7 @@ def main():
         history_runs.append(result["run"])
         history_tests.extend(result["tests"])
 
-    output = {
-        "schema_version": "qualityops-test-history/1",
-        "generated_at": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z"),
-        "runs": history_runs,
-        "tests": history_tests,
-        "history_window_days": args.days,
-        "runs_without_history_artifacts": skipped,
-    }
+    output = public_snapshot(history_runs, history_tests, args.days, skipped)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(output, indent=2) + "\n")
     print(f"Collected {len(history_runs)} verified runs and {len(history_tests)} test outcomes; {skipped} runs had no retained history artifact.")

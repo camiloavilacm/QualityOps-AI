@@ -55,6 +55,12 @@ class TestHistoryArtifactTests(unittest.TestCase):
         self.assertEqual(len(result["tests"]), len(self.data["tests"]))
         self.assertNotIn("attachments", json.dumps(result))
 
+    def test_public_snapshot_uses_the_dashboard_wire_version(self):
+        output = collector.public_snapshot([], [], 90, 2, "2026-01-02T03:04:05Z")
+        self.assertEqual(output["schema_version"], "qualityops-test-history/1")
+        self.assertEqual(output["generated_at"], "2026-01-02T03:04:05Z")
+        self.assertEqual(output["runs_without_history_artifacts"], 2)
+
     def test_rejects_mismatched_commit_sha(self):
         data = json.loads(json.dumps(self.data))
         data["runs"][0]["commit_sha"] = "b" * 40

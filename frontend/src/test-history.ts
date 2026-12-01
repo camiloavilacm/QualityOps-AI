@@ -24,7 +24,7 @@ export type HistoryTest = {
 }
 
 export type TestHistory = {
-  schema_version: '1.0'
+  schema_version: 'qualityops-test-history/1'
   generated_at: string
   runs: HistoryRun[]
   tests: HistoryTest[]
@@ -48,7 +48,7 @@ function isNonNegativeInteger(value: unknown): value is number {
 }
 
 export function parseTestHistory(value: unknown): TestHistory | null {
-  if (!isRecord(value) || value.schema_version !== '1.0' || !isString(value.generated_at) ||
+  if (!isRecord(value) || value.schema_version !== 'qualityops-test-history/1' || !isString(value.generated_at) ||
       Number.isNaN(Date.parse(value.generated_at)) || !Array.isArray(value.runs) || !Array.isArray(value.tests)) return null
   if ((value.history_window_days !== undefined && (!isNonNegativeInteger(value.history_window_days) || value.history_window_days === 0)) ||
       (value.runs_without_history_artifacts !== undefined && !isNonNegativeInteger(value.runs_without_history_artifacts))) return null
@@ -100,7 +100,7 @@ export function parseTestHistory(value: unknown): TestHistory | null {
   }
 
   return {
-    schema_version: '1.0', generated_at: value.generated_at, runs, tests,
+    schema_version: 'qualityops-test-history/1', generated_at: value.generated_at, runs, tests,
     ...(value.history_window_days === undefined ? {} : { history_window_days: value.history_window_days as number }),
     ...(value.runs_without_history_artifacts === undefined ? {} : { runs_without_history_artifacts: value.runs_without_history_artifacts as number }),
   }
