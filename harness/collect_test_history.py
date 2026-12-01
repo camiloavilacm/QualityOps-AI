@@ -68,6 +68,7 @@ def artifact_zip(url, token):
         if response.code != 302:
             raise RuntimeError("GitHub artifact download request failed") from None
         location = response.headers.get("Location", "")
+        response.close()
     parsed_location = urllib.parse.urlsplit(location)
     if (parsed_location.scheme != "https" or not parsed_location.hostname or parsed_location.username or
             parsed_location.password or len(location) > 8192):
