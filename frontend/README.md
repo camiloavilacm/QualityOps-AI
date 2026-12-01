@@ -24,6 +24,12 @@ npm run dev -- --port 4173
 
 The token is used only by the Node generator and is not bundled into browser assets. Use **Generate a fresh snapshot** in the dashboard to open the manual Pages workflow; updating the public snapshot requires a maintainer to run that workflow.
 
+## Allure-derived test history
+
+Open `/?view=test-history` to inspect historical outcomes from the regular Chromium and WebMCP Playwright projects. The static `public/test-history.json` dataset is built from retained Allure results and includes run/commit metadata, aggregate counts, stable test IDs, outcomes, durations, retry counts, and explicit attempt outcomes. The report records its history window (up to 90 days) and the number of included runs whose per-test artifact was no longer retained.
+
+The browser reads this same-origin snapshot only; it makes no GitHub API calls. Published test data is allowlisted metadata only. It excludes failure messages, stack traces, attachments, traces, logs, and fixture contents. When a project's report is unavailable, its contracted tests are marked `missing` and the run is `incomplete`; missing results are never treated as passes. A possible flaky signal requires a pass/failure change across recorded runs or explicit differing attempt outcomes within a retry. Retry counts by themselves do not establish flakiness.
+
 ## Verify Exports & Run E2E Tests
 
 From the repository root:

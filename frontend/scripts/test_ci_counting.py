@@ -10,9 +10,37 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "frontend/scripts/run_counted_unittest.py"
 AGGREGATOR = ROOT / "frontend/scripts/aggregate_test_counts.py"
+CI_SUMMARY = ROOT / "frontend/scripts/create_ci_summary.py"
 
 
 class CiTestCountingTests(unittest.TestCase):
+    def test_summary_uses_expected_pr_head_sha_not_synthetic_github_sha(self):
+        head_sha = "a" * 40
+        synthetic_merge_sha = "f" * 40
+        counts = {
+            "COUNTS_PYTHON": {"passed": 2, "failed": 0, "skipped": 0, "total": 2},
+            "COUNTS_E2E": {"passed": 3, "failed": 1, "skipped": 0, "total": 4},
+            "COUNTS_WEBMCP": {"passed": 1, "failed": 0, "skipped": 1, "total": 2},
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            env = {
+                **os.environ,
+                "GITHUB_RUN_ID": "12345",
+                "GITHUB_SHA": synthetic_merge_sha,
+                "CI_COMMIT_SHA": head_sha,
+                "RUN_STARTED_AT": "2026-11-30T10:00:00Z",
+                "JOB_PYTHON": "success",
+                "JOB_E2E": "failure",
+                "JOB_WEBMCP": "success",
+                **{name: json.dumps(value) for name, value in counts.items()},
+            }
+            subprocess.run([sys.executable, str(CI_SUMMARY)], cwd=temporary, env=env, check=True)
+            summary = json.loads((Path(temporary) / "summary/summary.json").read_text())
+
+        self.assertEqual(summary["commit_sha"], head_sha)
+        self.assertNotEqual(summary["commit_sha"], synthetic_merge_sha)
+        self.assertEqual(summary["test_counts"], {"passed": 6, "failed": 1, "skipped": 1, "total": 8})
+
     def test_unittest_runner_records_only_aggregate_outcomes(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
