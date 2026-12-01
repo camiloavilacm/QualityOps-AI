@@ -53,6 +53,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+      - name: Collect sanitized per-test history
+        run: python -B harness/collect_test_history.py --output frontend/public/test-history.json --days 90
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
       - name: Build static dashboard
         run: npm --prefix frontend run build
 

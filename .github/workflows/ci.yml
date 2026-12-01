@@ -50,7 +50,7 @@ jobs:
       - name: Verify contracts and container-launcher components
         run: |
           python -B harness/checks.py contracts
-          python -B frontend/scripts/run_counted_unittest.py --count-file test-counts/pr-verification.json -v harness.test_pr_verification
+          python -B frontend/scripts/run_counted_unittest.py --count-file test-counts/pr-verification.json -v harness.test_pr_verification harness.test_collect_test_history frontend.scripts.test_ci_counting
 
       - name: Run A1 ingestion and deterministic gate tests
         run: python -B frontend/scripts/run_counted_unittest.py --count-file test-counts/ingestion-gate.json -v backend.ingestion.test_importer backend.gate.test_gate
@@ -198,6 +198,8 @@ jobs:
         run: pip install --no-cache-dir -r harness/requirements.txt "jsonschema[format-nongpl]==4.26.0"
       - name: Validate WebMCP report checker
         run: node --check harness/check_webmcp_report.mjs
+      - name: Validate sanitized test-history exporter
+        run: node harness/test_export_test_history.mjs
       - name: Run cumulative Linux amd64 Stage 4 verification
         run: |
           revision=$(git rev-parse HEAD)
@@ -209,6 +211,14 @@ jobs:
           python -B frontend/scripts/aggregate_test_counts.py
           --summary-counts harness/artifacts/container-stage4/publication/summary.json
           --delete-junit-reports
+      - name: Export sanitized main-branch test outcomes
+        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        env:
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          TEST_HISTORY_COMMIT_SHA: ${{ github.sha }}
+          TEST_HISTORY_STARTED_AT: ${{ github.run_started_at }}
+        run: node harness/export_test_history.mjs --publication harness/artifacts/container-stage4/publication --output harness/artifacts/container-stage4/test-history.json
       - name: Preserve cumulative WebMCP evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -216,6 +226,14 @@ jobs:
           name: container-stage4-${{ github.run_id }}-${{ github.run_attempt }}
           path: harness/artifacts/container-stage4/publication/
           retention-days: 7
+          if-no-files-found: error
+      - name: Preserve sanitized main-branch test history
+        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualityops-test-history-${{ github.run_id }}-${{ github.run_attempt }}
+          path: harness/artifacts/container-stage4/test-history.json
+          retention-days: 90
           if-no-files-found: error
 
   publish-ci-summary:
@@ -240,6 +258,7 @@ jobs:
           COUNTS_PYTHON: ${{ needs.python-contracts-and-eval.outputs.test_counts }}
           COUNTS_E2E: ${{ needs.frontend-e2e.outputs.test_counts }}
           COUNTS_WEBMCP: ${{ needs.frontend-webmcp.outputs.test_counts }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python frontend/scripts/create_ci_summary.py
       - name: Upload summary artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
