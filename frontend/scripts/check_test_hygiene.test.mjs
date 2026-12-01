@@ -177,18 +177,23 @@ test('workflow bypass and missing required commands rejected', () => {
 })
 test('main-only history condition is scoped to the two exact export and retention steps', () => {
   const condition = "        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}"
-  const historySteps = `${workflow}\n      - name: Export sanitized main-branch test outcomes\n${condition}\n      - name: Preserve sanitized main-branch test history\n${condition}\n`
-  assert.doesNotThrow(() => checkConfiguration(config, pkg, historySteps))
+  const exportStep = '      - name: Export sanitized main-branch test outcomes'
+  const preserveStep = '      - name: Preserve sanitized main-branch test history'
+  const integratedWorkflow = [exportStep, preserveStep].every(name => workflow.split('\n').includes(name))
+    ? workflow
+    : `${workflow}\n${[exportStep, preserveStep].filter(name => !workflow.split('\n').includes(name)).map(name => `${name}\n${condition}`).join('\n')}\n`
+  assert.doesNotThrow(() => checkConfiguration(config, pkg, integratedWorkflow))
 
-  const conditionalVerifier = workflow.replace(
+  const historyCondition = `${exportStep}\n${condition}`
+  const conditionalVerifier = integratedWorkflow.replace(historyCondition, exportStep).replace(
     '      - name: Run cumulative Linux amd64 Stage 3 verification',
     `      - name: Run cumulative Linux amd64 Stage 3 verification\n${condition}`,
   )
   assert.throws(() => checkConfiguration(config, pkg, conditionalVerifier), /Conditional verification bypass/)
 
-  const renamedHistoryStep = historySteps.replace(
-    '      - name: Export sanitized main-branch test outcomes',
-    '      - name: Run required verification',
+  const renamedHistoryStep = integratedWorkflow.replace(
+    exportStep,
+    '      - name: Export history with a changed step name',
   )
   assert.throws(() => checkConfiguration(config, pkg, renamedHistoryStep), /Conditional verification bypass/)
 })
