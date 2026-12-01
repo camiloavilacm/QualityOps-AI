@@ -314,7 +314,7 @@ class Stage2PolicyTests(unittest.TestCase):
             self.assertTrue(path.is_file(), path.name)
 
     def test_trusted_inventory_has_unique_ids_and_reviewed_assertion_minima(self):
-        expected_counts = {"chromium": 11, "chromium-guard-meta": 8, "chromium-webmcp-lifecycle": 4,
+        expected_counts = {"chromium": 15, "chromium-guard-meta": 8, "chromium-webmcp-lifecycle": 4,
                            "chromium-webmcp": 3}
         for project, rows in REPORT_POLICY["projects"].items():
             with self.subTest(project=project):
