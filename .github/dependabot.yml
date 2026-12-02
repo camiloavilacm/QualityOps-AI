@@ -4,3 +4,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /harness
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /evaluators
+    schedule:
+      interval: weekly

@@ -41,7 +41,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install pinned dependencies and boto3
-        run: pip install --no-cache-dir -r harness/requirements.txt "jsonschema[format-nongpl]==4.26.0" boto3
+        run: pip install --no-cache-dir -r harness/requirements.txt "jsonschema[format-nongpl]==4.26.0" -r evaluators/live-requirements.txt
 
       - name: Run offline B1/B2 safety and grader pre-check
         run: |
