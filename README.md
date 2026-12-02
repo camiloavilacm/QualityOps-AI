@@ -51,6 +51,15 @@ npm --prefix frontend run dev -- --port 4173
 
 Open <http://127.0.0.1:4173/>. Select the sample campaigns to see `ELIGIBLE`, `BLOCKED`, and `INCONCLUSIVE` decisions, recorded investigation examples, evidence links, and the evaluation view at `/?view=evaluation`. These are synthetic or previously recorded examples; the dashboard does not connect to your test systems, execute your tests, or invoke a model. Press Ctrl+C in the terminal to stop the local server.
 
+## MVP Capabilities and Dashboard
+
+1. **Evidence ingestion** validates versioned campaign bundles, provenance, completeness, and artifact digests.
+2. **Release gating** computes `ELIGIBLE`, `BLOCKED`, or `INCONCLUSIVE` from validated evidence and versioned policy, independently of AI results.
+3. **Failure investigation** uses read-only, bounded evidence retrieval and returns cited findings or uncertainty.
+4. **Investigator evaluation** grades recorded responses against separately held-out ground truth.
+
+The static dashboard is the presentation layer for sanitized recorded results; it does not add a runtime service or inference endpoint.
+
 ## Architecture
 
 ```mermaid
@@ -65,6 +74,28 @@ flowchart LR
 ```
 
 See [docs/architecture.md](docs/architecture.md) and [docs/threat-model.md](docs/threat-model.md) for trust boundaries, data flows, and OWASP 2025 LLM security controls.
+
+## Verification and Coverage
+
+| Verification | Scope | Outcome | Evidence |
+|---|---|---|---|
+| Offline Python and contract checks | Ingestion, gate, investigator, graders, vertical slice, and sanitized exports | **PASS** in the recorded CI run | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| Dashboard exercise | Planner/Generator/Healer roles and two disposable UI variants | **PASS**; the locator repair was approved, and the dropped-reason variant remained a test failure | [Review record](harness/playwright-review.md#current-main-replay-2026-11-26) |
+| Matched browser interfaces | CLI, Playwright MCP, and WebMCP against the same mixed campaign | **PASS**; all showed `BLOCKED` with both expected reasons; CLI/MCP token counts were unmeasured | [Comparison record](harness/playwright-review.md#matched-climcpwebmcp-comparison-2026-11-26) |
+| Isolated PR verification | Cumulative Linux/amd64 container gates and WebMCP checks | **PASS**; separate from the host dashboard exercise | [Implementation record](harness/container/implementation-record.json) |
+| Live Bedrock benchmark | Baseline and candidate model trials | **Completed — promotion blocked** because diagnosis and abstention thresholds were missed | [Recorded evaluation](frontend/src/live-evaluation.json) |
+
+The dashboard exercise was a host development run, not a new isolated-container gate acceptance. The generated test remains an exercise artifact; the approved locator is already in the tracked mixed-campaign test. CLI and MCP token use was unavailable and is reported as unmeasured.
+
+### Test Sources and Types
+
+Acceptance criteria and some upstream execution evidence come from the pinned, read-only `qa-features` repository. This repository owns the adapter, implementation tests, and synthetic campaign fixtures. Python tests live with ingestion, gate, investigator, and evaluator modules; `tests/test_vertical_slice.py` checks the recorded end-to-end path; `frontend/tests/` contains browser tests; and `harness/` contains contract, security, and isolated-runner checks.
+
+The suite covers unit and policy behavior, contract and integrity checks, vertical-slice integration, browser end-to-end behavior, security negative paths, and offline/live investigator evaluation. There is no general application load test; model latency and cost measurements do not measure application throughput. CI does not invoke Bedrock.
+
+### Human-reviewed AI-assisted testing
+
+Planner, Generator, and Healer can help draft test plans, tests, and repair proposals in a disposable workspace. A person reviews any proposed change; ordinary CI runs reviewed tests only. These tools do not change product code, merge pull requests, or deploy. Automated CI runs fixed checks, while the runtime investigator is restricted to bounded, read-only evidence access.
 
 ## Review and publication
 
