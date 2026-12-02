@@ -170,6 +170,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
+      - name: Record run start time
+        id: run-meta
+        run: echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Checkout infrastructure snapshot
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -217,7 +220,7 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           TEST_HISTORY_COMMIT_SHA: ${{ github.sha }}
-          TEST_HISTORY_STARTED_AT: ${{ github.run_started_at }}
+          TEST_HISTORY_STARTED_AT: ${{ steps.run-meta.outputs.started_at }}
         run: node harness/export_test_history.mjs --publication harness/artifacts/container-stage4/publication --output harness/artifacts/container-stage4/test-history.json
       - name: Preserve cumulative WebMCP evidence
         if: always()
