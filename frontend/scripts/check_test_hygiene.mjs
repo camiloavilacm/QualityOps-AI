@@ -1,4 +1,4 @@
-import ts from 'typescript'
+import ts from 'typescript-compiler-api'
 import assert from 'node:assert/strict'
 import { readFile, readdir, lstat, realpath, mkdtemp, rm, cp } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
